@@ -1,32 +1,41 @@
 # Quota Ring
 
-See your remaining Claude and Codex quotas at a glance on the Windows taskbar.
+[한국어](README.ko.md) · [English](README.md) · [日本語](README.ja.md)
 
-Windows 11 작업 표시줄에서 Codex의 주간 잔여율과 Claude의 5시간 잔여율을 확인하는 로컬 앱입니다. 링의 94%는 해당 한도의 94%가 남았다는 뜻입니다. 링을 클릭하면 한도 초기화 시각, 남은 시간이 표시됩니다. Codex 패널에는 최근 일별 토큰 기록 최대 7개, Claude 패널에는 5시간 한도가 위에, 주간 한도가 아래에 표시됩니다. Claude 링은 주황색으로 표시합니다. Codex 링은 사용률 70%에서 주황색, 90%에서 빨간색으로 바뀝니다.
+Monitor your remaining Codex and Claude quotas from the Windows 11 taskbar. Each ring shows how much you have left. Click it to see when your quota resets.
 
-표시 중인 잔여율이 **20% 이하**이면 링 바깥에 경고 테두리가 나타납니다. Windows에서 애니메이션 효과를 줄이면 테두리가 정적으로 표시됩니다.
+## Screenshots
 
-앱은 Windows 표시 언어에 따라 한국어 또는 영어로 표시됩니다. 다른 표시 언어에서는 영어를 사용합니다.
+<img src="docs/screenshots/claude-ring.png" width="54" alt="Claude taskbar ring showing 98% remaining">
 
-## 실행 및 설치
+| Claude five-hour and weekly quotas | Codex weekly quota and daily token usage |
+| --- | --- |
+| <img src="docs/screenshots/claude-details.png" width="350" alt="Claude five-hour and weekly quotas"> | <img src="docs/screenshots/codex-details.png" width="350" alt="Codex weekly quota and daily token usage"> |
 
-아래 개발·빌드 절차를 실행한 뒤 `src-tauri/target/release/bundle/nsis/`의 `Quota Ring_*_x64-setup.exe`를 실행하세요. 현재 사용자용으로 설치하면 Windows 로그인 시 앱이 실행됩니다. Windows 설정의 시작프로그램에서 비활성화할 수 있습니다. 링을 다시 클릭하거나 다른 창으로 이동하거나 Esc를 누르면 상세 패널이 닫히며, **종료**는 앱을 종료합니다.
+## Reading the rings
 
-Windows Codex에서 ChatGPT 계정에 로그인되어 있어야 합니다. 실행 파일은 `CODEX_CLI_PATH`, PATH의 `codex.exe`, 현재 사용자의 Codex 데스크톱 패키지 순서로 찾습니다. 직접 경로를 지정할 경우 Windows용 CLI 실행 파일의 절대 경로를 사용하세요.
+The Claude ring is orange and shows the five-hour quota. Its panel also shows the weekly limit. The Codex ring shows the weekly quota and turns orange at 70% used and red at 90% used. Its panel charts up to seven days of token usage. Both rings gain a warning outline at 20% remaining or below. The outline stays still when Windows reduces animations.
 
-Windows용 Claude Code를 설치한 뒤 PowerShell에서 `claude auth login`으로 구독 계정에 로그인하세요. 앱은 `CLAUDE_CLI_PATH`, 사용자 기본 설치 위치, PATH의 `claude.exe`, WinGet 사용자 설치 위치 순서로 실행 파일을 찾습니다.
+The interface follows the Windows display language. It supports Korean and English, with English as the fallback.
 
-## 데이터와 갱신
+## Install and connect
 
-Rust 백엔드는 매 60초마다 Windows Codex App Server에 stdio로 연결합니다. 초기화 후 `account/rateLimits/read`의 Codex 버킷에서 10,080분 한도를 선택하고 `account/usage/read`의 일별 토큰 집계를 표시합니다. 조회 실패 시 마지막 성공 시각과 값을 유지하고 다음 주기에 재시도합니다. 계정 인증은 Codex가 처리하며 앱은 사용량을 메모리에 보관합니다.
+Build the installer using the commands below, then run `Quota Ring_*_x64-setup.exe` in `src-tauri/target/release/bundle/nsis/`. The app launches at sign-in for the current user. You can disable it in Windows Startup apps. Click the ring again, click another window, or press Esc to close the panel. **Quit** exits the app.
 
-Claude Provider는 독립적인 60초 주기로 Claude Code의 stream-json 제어 요청 `get_usage`를 호출합니다. 이 인터페이스는 Anthropic SDK에서 실험적으로 제공하며 Claude Code 2.1.347에서 검증했습니다. `seven_day`와 `five_hour` 한도를 읽고 모델 프롬프트 전송과 세션 저장을 생략합니다. 로그인은 Windows CLI가 처리합니다.
+- **Codex** — Sign in to your ChatGPT account with Codex on Windows. Quota Ring looks for the executable at `CODEX_CLI_PATH`, then for `codex.exe` on PATH, then in the current user’s Codex desktop package. Use an absolute executable path for an override.
+- **Claude** — Install Claude Code for Windows and run `claude auth login` in PowerShell with your subscription account. Quota Ring checks `CLAUDE_CLI_PATH`, the default user installation, PATH, and the per-user WinGet installation in that order.
 
-Provider 인터페이스와 Codex 구현은 `src-tauri/src/provider.rs`, Claude 구현은 `src-tauri/src/claude.rs`에 있습니다. TaskbarWindowController가 Explorer의 작업 표시줄 재생성을 처리합니다.
+## Data and refresh
 
-## 개발
+Every 60 seconds, the Rust backend connects to the Windows Codex App Server over stdio. It reads the 10,080-minute window from the Codex bucket in `account/rateLimits/read` and daily token totals from `account/usage/read`. After a failed refresh, it keeps the last successful values and timestamp and retries on the next cycle.
 
-Windows 11 x64, WebView2, Node.js LTS, Rust stable MSVC, Visual Studio C++ Build Tools와 Windows SDK가 필요합니다. 프로젝트 루트에서 실행합니다.
+Claude refreshes independently every 60 seconds using the experimental Claude Code stream-json control request `get_usage`, tested with Claude Code 2.1.347. It reads `five_hour` and `seven_day` without sending a model prompt or saving a session. Each Windows CLI handles its own authentication. Quota Ring keeps usage in memory.
+
+The provider interface and Codex implementation are in `src-tauri/src/provider.rs`, and the Claude implementation is in `src-tauri/src/claude.rs`. TaskbarWindowController restores the widgets when Explorer recreates the taskbar.
+
+## Development
+
+Use Windows 11 x64 with WebView2, Node.js LTS, stable Rust with the MSVC toolchain, Visual Studio C++ Build Tools, and the Windows SDK. From the project root:
 
 ```powershell
 npm ci
@@ -34,7 +43,7 @@ npm run native
 npm run tauri -- dev
 ```
 
-## 테스트 및 릴리스
+## Tests and release build
 
 ```powershell
 npm test
@@ -44,7 +53,8 @@ cargo test --release --manifest-path src-tauri/Cargo.toml reads_windows_account 
 npm run tauri -- build
 ```
 
-`npm run native`는 Cargo.lock으로 고정된 Deskband11Lib의 네이티브 DLL을 번들 입력 경로에 복사합니다. 빌드 및 개발 실행 시 자동으로 수행됩니다.
+Development and release builds run `npm run native` automatically to copy the Deskband11Lib DLL pinned by Cargo.lock. The `reads_windows_account` integration test requires a signed-in Windows Codex account.
 
-- [Codex App Server](https://developers.openai.com/codex/app-server/)
-- [Deskband11Lib](https://github.com/airtaxi/Deskband11Lib)
+[Codex App Server](https://developers.openai.com/codex/app-server/) · [Deskband11Lib](https://github.com/airtaxi/Deskband11Lib)
+
+[Homepage](https://www.xinu.pe.kr) · [MIT License](LICENSE)

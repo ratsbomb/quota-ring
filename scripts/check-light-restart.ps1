@@ -23,7 +23,7 @@ function Close-Details($instance) {
     $h=[MonitorWindow]::Details($instance.Id)
     if($h -ne [IntPtr]::Zero) { [void][MonitorWindow]::PostMessage($h,0x10,[IntPtr]::Zero,[IntPtr]::Zero) }
 }
-$app=Get-Process ai-usage-monitor -ErrorAction Stop | Select-Object -First 1
+$app=Get-Process quota-ring -ErrorAction Stop | Select-Object -First 1
 try {
     foreach ($key in 'AppsUseLightTheme','SystemUsesLightTheme') {
         $original[$key]=Get-ItemPropertyValue $registry $key -ErrorAction SilentlyContinue

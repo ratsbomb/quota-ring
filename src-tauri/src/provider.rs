@@ -132,7 +132,7 @@ impl Provider for Codex {
                 .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true)
                 .spawn().map_err(|_| text("Windows Codex를 실행할 수 없습니다.", "Could not start Windows Codex."))?;
             let mut rpc = Rpc { input: child.stdin.take().unwrap(), output: BufReader::new(child.stdout.take().unwrap()).lines() };
-            rpc.request(1,"initialize",json!({"clientInfo":{"name":"ai_usage_monitor","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}})).await?;
+            rpc.request(1,"initialize",json!({"clientInfo":{"name":"quota_ring","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}})).await?;
             rpc.send(json!({"method":"initialized"})).await?;
             let (percent,resets_at) = weekly(&rpc.request(2,"account/rateLimits/read",Value::Null).await?)?;
             let daily = timeout(Duration::from_secs(8), rpc.request(3,"account/usage/read",Value::Null)).await.ok().and_then(Result::ok)

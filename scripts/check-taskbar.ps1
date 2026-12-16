@@ -75,7 +75,7 @@ public class MonitorWindow {
             int id; GetWindowThreadProcessId(h,out id);
             if(id==pid && IsWindowVisible(h)) {
                 var title=new StringBuilder(128); GetWindowText(h,title,128);
-                if(title.ToString()=="AI Usage Monitor") {result=h;return false;}
+                if(title.ToString()=="Quota Ring") {result=h;return false;}
             }
             return true;
         },IntPtr.Zero);
@@ -95,7 +95,7 @@ public class MonitorWindow {
 "@
 [void][MonitorWindow]::SetThreadDpiAwarenessContext([IntPtr](-4))
 $exe = (Resolve-Path -LiteralPath $Executable).Path
-if (!(Get-Process -Name 'ai-usage-monitor' -ErrorAction SilentlyContinue)) { if ($RequireRunning) { throw "Monitor exited" }; Start-Process -FilePath $exe }
+if (!(Get-Process -Name 'quota-ring' -ErrorAction SilentlyContinue)) { if ($RequireRunning) { throw "Monitor exited" }; Start-Process -FilePath $exe }
 New-Item -Path $OutputDirectory -ItemType Directory -Force | Out-Null
 function Save-Window($Handle,$Name) {
     $rect = New-Object MonitorWindow+Rect
@@ -124,7 +124,7 @@ do {
     Start-Sleep -Milliseconds 500
 } while ((Get-Date) -lt $deadline)
 if ($widget -eq [IntPtr]::Zero) { throw 'Visible taskbar descendant missing' }
-$instance = Get-Process -Name 'ai-usage-monitor' | Where-Object Path -eq $exe | Select-Object -First 1
+$instance = Get-Process -Name 'quota-ring' | Where-Object Path -eq $exe | Select-Object -First 1
 if (!$instance) { throw 'Requested executable is not running' }
 $opened=[MonitorWindow]::Details($instance.Id)
 if ($opened -ne [IntPtr]::Zero) {

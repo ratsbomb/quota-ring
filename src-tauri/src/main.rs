@@ -176,5 +176,5 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("AI Usage Monitor startup failed");
+        .expect("Quota Ring startup failed");
 }

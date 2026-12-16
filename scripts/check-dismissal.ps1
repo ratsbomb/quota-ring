@@ -25,7 +25,7 @@ try {
     while (!$formState.ContainsKey('handle') -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
     if (!$formState.ContainsKey('handle')) { throw 'Outside test window missing' }
     $outsideHwnd = $formState.handle
-    $app = Get-Process ai-usage-monitor | Where-Object Path -eq $Executable
+    $app = Get-Process quota-ring | Where-Object Path -eq $Executable
     foreach ($round in 1..3) {
         foreach ($target in 'outside','ring') {
             & "$PSScriptRoot/check-taskbar.ps1" -Executable $Executable -RequireRunning -Provider $Provider -OutputDirectory $OutputDirectory

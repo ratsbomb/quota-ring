@@ -5,7 +5,7 @@ const timer = setTimeout(() => { console.error('Windows CLI timeout'); child.kil
 const send = value => child.stdin.write(JSON.stringify(value)+'\n')
 child.on('error', err => { console.error(err.code); clearTimeout(timer); process.exitCode=1 })
 child.on('exit', () => clearTimeout(timer))
-send({method:'initialize',id:1,params:{clientInfo:{name:'ai_usage_monitor',version:'0.1.0'},capabilities:{experimentalApi:true}}})
+send({method:'initialize',id:1,params:{clientInfo:{name:'quota_ring',version:'0.1.0'},capabilities:{experimentalApi:true}}})
 for await (const line of createInterface({input:child.stdout})) {
   const msg=JSON.parse(line)
   if (msg.id === 1 && msg.result) {

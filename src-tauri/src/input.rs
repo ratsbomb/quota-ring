@@ -31,7 +31,8 @@ unsafe extern "system" fn details_messages(
     _: usize,
 ) -> LRESULT {
     if msg == WM_ACTIVATE && wp as u16 == WA_INACTIVE as u16 && IsWindowVisible(hwnd) != 0 {
-        ShowWindow(hwnd, SW_HIDE);
+        // Use the Tauri close handler to keep its visibility state in sync.
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
     }
     DefSubclassProc(hwnd, msg, wp, lp)
 }

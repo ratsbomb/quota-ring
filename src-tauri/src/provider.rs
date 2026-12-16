@@ -18,9 +18,17 @@ pub struct Day {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
-    percent: f64,
-    resets_at: Option<i64>,
-    daily: Option<Vec<Day>>,
+    pub short_window: Option<QuotaWindow>,
+    pub percent: f64,
+    pub resets_at: Option<i64>,
+    pub daily: Option<Vec<Day>>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuotaWindow {
+    pub percent: f64,
+    pub resets_at: Option<i64>,
 }
 
 pub trait Provider {
@@ -129,7 +137,7 @@ impl Provider for Codex {
             let (percent,resets_at) = weekly(&rpc.request(2,"account/rateLimits/read",Value::Null).await?)?;
             let daily = timeout(Duration::from_secs(8), rpc.request(3,"account/usage/read",Value::Null)).await.ok().and_then(Result::ok)
                 .and_then(|v| serde_json::from_value::<Vec<Day>>(v["dailyUsageBuckets"].clone()).ok());
-            Ok(Usage { percent, resets_at, daily })
+            Ok(Usage { percent, resets_at, daily, short_window: None })
         }).await.map_err(|_| text("Windows Codex 응답 시간이 초과되었습니다.", "Windows Codex timed out."))?
     }
 }

@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod claude;
 mod input;
 mod locale;
 mod provider;
@@ -19,15 +20,71 @@ struct Snapshot {
     updated: Option<u64>,
     error: Option<String>,
 }
+#[derive(Default, Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Service {
+    #[default]
+    Codex,
+    Claude,
+}
+
+#[derive(Default, Clone, Serialize)]
+struct Dashboard {
+    codex: Snapshot,
+    claude: Snapshot,
+    selected: Service,
+}
+
 #[tauri::command]
-fn snapshot(state: tauri::State<Mutex<Snapshot>>) -> Snapshot {
+fn snapshot(state: tauri::State<Mutex<Dashboard>>) -> Dashboard {
     state.lock().unwrap().clone()
+}
+
+async fn monitor(app: tauri::AppHandle, service: Service, provider: impl Provider) {
+    let mut interval = tokio::time::interval(Duration::from_secs(60));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    loop {
+        interval.tick().await;
+        let result = provider.read().await;
+        let state = app.state::<Mutex<Dashboard>>();
+        let mut dashboard = state.lock().unwrap();
+        let s = match service {
+            Service::Codex => &mut dashboard.codex,
+            Service::Claude => &mut dashboard.claude,
+        };
+        match result {
+            Ok(usage) => {
+                s.usage = Some(usage);
+                s.updated = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .ok()
+                    .map(|d| d.as_secs());
+                s.error = None;
+            }
+            Err(error) => s.error = Some(error),
+        }
+        let _ = app.emit("usage-updated", dashboard.clone());
+    }
 }
 
 #[tauri::command]
 fn toggle_details(app: tauri::AppHandle, widget: tauri::WebviewWindow) -> tauri::Result<()> {
     let details = app.get_webview_window("details").unwrap();
-    if details.is_visible()? {
+    let selected = if widget.label().starts_with("widget-claude-") {
+        Service::Claude
+    } else {
+        Service::Codex
+    };
+    let visible = details.is_visible()?;
+    let close = {
+        let state = app.state::<Mutex<Dashboard>>();
+        let mut dashboard = state.lock().unwrap();
+        let close = visible && selected == dashboard.selected;
+        dashboard.selected = selected;
+        app.emit("usage-updated", dashboard.clone())?;
+        close
+    };
+    if close {
         return details.hide();
     }
     {
@@ -66,7 +123,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_deskband11lib::init())
-        .manage(Mutex::new(Snapshot::default()))
+        .manage(Mutex::new(Dashboard::default()))
         .invoke_handler(tauri::generate_handler![
             locale::display_language,
             snapshot,
@@ -86,45 +143,34 @@ fn main() {
             }
         })
         .setup(|app| {
-            TaskbarWindowController::new(app.handle(), "widget", |app, label| {
-                let widget =
-                    taskbar_window_builder(app, label, tauri::WebviewUrl::App("index.html".into()))
-                        .title("Codex weekly usage")
-                        .transparent(true)
-                        .build()?;
-                input::attach(&widget).map_err(tauri::Error::Io)?;
-                Ok(widget)
-            })
-            .options(TaskbarContentHostOptions {
-                preferred_width: Some(48.0),
-                ..Default::default()
-            })
-            .start()?;
-            let app = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                let mut interval = tokio::time::interval(Duration::from_secs(60));
-                interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                loop {
-                    interval.tick().await;
-                    let result = Codex.read().await;
-                    let state = app.state::<Mutex<Snapshot>>();
-                    let mut s = state.lock().unwrap();
-                    match result {
-                        Ok(value) => {
-                            s.usage = Some(value);
-                            s.updated = SystemTime::now()
-                                .duration_since(UNIX_EPOCH)
-                                .ok()
-                                .map(|d| d.as_secs());
-                            s.error = None;
-                        }
-                        Err(error) => {
-                            s.error = Some(error);
-                        }
-                    }
-                    let _ = app.emit("usage-updated", s.clone());
-                }
-            });
+            for (base, title) in [
+                ("widget", "Codex weekly usage"),
+                ("widget-claude", "Claude weekly usage"),
+            ] {
+                TaskbarWindowController::new(app.handle(), base, move |app, label| {
+                    let widget = taskbar_window_builder(
+                        app,
+                        label,
+                        tauri::WebviewUrl::App("index.html".into()),
+                    )
+                    .title(title)
+                    .transparent(true)
+                    .build()?;
+                    input::attach(&widget).map_err(tauri::Error::Io)?;
+                    Ok(widget)
+                })
+                .options(TaskbarContentHostOptions {
+                    preferred_width: Some(48.0),
+                    ..Default::default()
+                })
+                .start()?;
+            }
+            tauri::async_runtime::spawn(monitor(app.handle().clone(), Service::Codex, Codex));
+            tauri::async_runtime::spawn(monitor(
+                app.handle().clone(),
+                Service::Claude,
+                claude::Claude,
+            ));
             Ok(())
         })
         .run(tauri::generate_context!())

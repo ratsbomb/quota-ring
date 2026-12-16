@@ -65,14 +65,28 @@ pub fn attach(widget: &WebviewWindow) -> std::io::Result<()> {
     unsafe {
         let instance = GetModuleHandleW(std::ptr::null());
         let korean = crate::locale::display_language() == "ko";
+        let (name, tip) = match (widget.label().starts_with("widget-claude-"), korean) {
+            (true, true) => (
+                w!("Claude 주간 잔여량 · 상세 보기"),
+                w!("Claude 주간 한도 중 남은 비율 · 클릭하여 상세 보기"),
+            ),
+            (true, false) => (
+                w!("Claude weekly quota · Show details"),
+                w!("Remaining weekly Claude quota · Click for details"),
+            ),
+            (false, true) => (
+                w!("Codex 주간 잔여량 · 상세 보기"),
+                w!("Codex 주간 한도 중 남은 비율 · 클릭하여 상세 보기"),
+            ),
+            (false, false) => (
+                w!("Codex weekly quota · Show details"),
+                w!("Remaining weekly Codex quota · Click for details"),
+            ),
+        };
         let button = CreateWindowExW(
             WS_EX_LAYERED,
             w!("BUTTON"),
-            if korean {
-                w!("Codex 주간 잔여량 · 상세 보기")
-            } else {
-                w!("Codex weekly quota · Show details")
-            },
+            name,
             WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON as u32,
             0,
             0,
@@ -119,12 +133,7 @@ pub fn attach(widget: &WebviewWindow) -> std::io::Result<()> {
                 uFlags: TTF_SUBCLASS | TTF_IDISHWND,
                 hwnd: parent,
                 uId: button as usize,
-                lpszText: (if korean {
-                    w!("Codex 주간 한도 중 남은 비율 · 클릭하여 상세 보기")
-                } else {
-                    w!("Remaining weekly Codex quota · Click for details")
-                })
-                .cast_mut(),
+                lpszText: tip.cast_mut(),
                 ..Default::default()
             };
             SendMessageW(tooltip, TTM_ADDTOOLW, 0, &tool as *const _ as LPARAM);

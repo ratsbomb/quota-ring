@@ -27,6 +27,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-deskband11lib",
  "tauri-plugin-single-instance",
+ "time",
  "tokio",
  "windows-sys 0.61.2",
 ]

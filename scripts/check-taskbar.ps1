@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$OutputDirectory, [switch]$RequireRunning)
+param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$OutputDirectory, [switch]$RequireRunning, [ValidateSet('Codex','Claude')][string]$Provider='Codex', [switch]$AllowUnavailable)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName UIAutomationClient
@@ -54,11 +54,12 @@ public class MonitorWindow {
         },IntPtr.Zero);
         return result;
     }
-    public static IntPtr Widget() {
+    public static IntPtr Widget() { return Widget("Codex"); }
+    public static IntPtr Widget(string provider) {
         IntPtr found=IntPtr.Zero;
         EnumChildWindows(FindWindow("Shell_TrayWnd",null), delegate(IntPtr h, IntPtr unused) {
             var title=new StringBuilder(128); GetWindowText(h,title,128);
-            if(title.ToString()=="Codex weekly usage" && IsWindowVisible(h)) {found=h;return false;}
+            if(title.ToString()==provider+" weekly usage" && IsWindowVisible(h)) {found=h;return false;}
             return true;
         },IntPtr.Zero);
         return found;
@@ -83,14 +84,15 @@ function Save-Window($Handle,$Name) {
     } finally { $graphics.Dispose(); $bitmap.Dispose() }
     Write-Output "$Name rendered at ${width}x${height}"
 }
+$statusPattern = if ($AllowUnavailable) { '\d+%|claude auth login' } else { '\d+%' }
 $deadline=(Get-Date).AddSeconds(60)
 do {
-    $widget=[MonitorWindow]::Widget()
+    $widget=[MonitorWindow]::Widget($Provider)
     if ($widget -ne [IntPtr]::Zero) {
         $root=[Windows.Automation.AutomationElement]::FromHandle($widget)
         $condition=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button)
-        $button=$root.FindAll([Windows.Automation.TreeScope]::Descendants,$condition) | Where-Object { $_.Current.Name -match '\d+%' } | Select-Object -First 1
-        if ($button -and $button.Current.Name -match '\d+%') { break }
+        $button=$root.FindAll([Windows.Automation.TreeScope]::Descendants,$condition) | Where-Object { $_.Current.Name -match $statusPattern } | Select-Object -First 1
+        if ($button -and $button.Current.Name -match $statusPattern) { break }
     }
     Start-Sleep -Milliseconds 500
 } while ((Get-Date) -lt $deadline)
@@ -103,7 +105,7 @@ if ($opened -ne [IntPtr]::Zero) {
     Start-Sleep -Milliseconds 500
 }
 Save-Window $widget widget
-if (!$button -or $button.Current.Name -notmatch '\d+%') { throw 'Live quota button missing' }
+if (!$button -or $button.Current.Name -notmatch $statusPattern) { throw 'Live quota button missing' }
 Write-Output $button.Current.Name
 $rect = New-Object MonitorWindow+Rect
 [void][MonitorWindow]::GetWindowRect($widget,[ref]$rect)
@@ -126,4 +128,7 @@ do {
 } while ((Get-Date) -lt $deadline)
 Start-Sleep -Milliseconds 400
 if ($popup -eq [IntPtr]::Zero -or ![MonitorWindow]::IsWindowVisible($popup)) { throw 'Details popup missing' }
+$panelRoot=[Windows.Automation.AutomationElement]::FromHandle($popup)
+$serviceName=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$Provider)
+if (!$panelRoot.FindFirst([Windows.Automation.TreeScope]::Descendants,$serviceName)) { throw "Wrong provider in details panel: $Provider" }
 Save-Window $popup details

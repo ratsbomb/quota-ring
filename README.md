@@ -16,11 +16,13 @@ Monitor your remaining Codex and Claude quotas from the Windows 11 taskbar. Each
 
 ## Reading the rings
 
-A ring appears for each signed-in service. If a refresh fails temporarily, its ring stays visible with the last available data. Hover over a ring to highlight its click area and see the service greeting above the taskbar.
+A ring appears for each signed-in service. If neither service is connected after the initial check, click the single **?** ring to see each service’s status and its Windows sign-in command. If a refresh fails temporarily, its ring stays visible with the last available data. Hover over a ring to highlight its click area and see the service greeting above the taskbar.
 
 The Claude ring is orange and shows the five-hour quota. Its panel also shows the weekly limit. The Codex ring shows the weekly quota and turns orange at 70% used and red at 90% used. Its panel charts up to seven days of token usage. Both rings gain a warning outline at 20% remaining or below. The outline stays still when Windows reduces animations.
 
 The interface follows the Windows display language. It supports Korean and English, with English as the fallback.
+
+Open **Settings** from any panel to customize each service’s ring color or restore its default. **Check for updates** compares the installed version with the latest GitHub release.
 
 ## Install and connect
 

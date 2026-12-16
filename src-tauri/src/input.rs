@@ -242,23 +242,32 @@ pub fn attach(widget: &WebviewWindow) -> std::io::Result<()> {
     unsafe {
         let instance = GetModuleHandleW(std::ptr::null());
         let korean = crate::locale::display_language() == "ko";
-        let (name, tip) = match (widget.label().starts_with("widget-claude-"), korean) {
-            (true, true) => (
-                w!("Claude 5시간 잔여량 · 상세 보기"),
-                w!("안녕하세요, Claude예요!"),
-            ),
-            (true, false) => (
-                w!("Claude five-hour quota · Show details"),
-                w!("Hi, I'm Claude!"),
-            ),
-            (false, true) => (
-                w!("Codex 주간 잔여량 · 상세 보기"),
-                w!("안녕하세요, Codex예요!"),
-            ),
-            (false, false) => (
-                w!("Codex weekly quota · Show details"),
-                w!("Hi, I'm Codex!"),
-            ),
+        let (name, tip) = if widget.label().starts_with("widget-status-") {
+            let status = if korean {
+                w!("서비스 연결 상태")
+            } else {
+                w!("Service connection status")
+            };
+            (status, status)
+        } else {
+            match (widget.label().starts_with("widget-claude-"), korean) {
+                (true, true) => (
+                    w!("Claude 5시간 잔여량 · 상세 보기"),
+                    w!("안녕하세요, Claude예요!"),
+                ),
+                (true, false) => (
+                    w!("Claude five-hour quota · Show details"),
+                    w!("Hi, I'm Claude!"),
+                ),
+                (false, true) => (
+                    w!("Codex 주간 잔여량 · 상세 보기"),
+                    w!("안녕하세요, Codex예요!"),
+                ),
+                (false, false) => (
+                    w!("Codex weekly quota · Show details"),
+                    w!("Hi, I'm Codex!"),
+                ),
+            }
         };
         let button = CreateWindowExW(
             WS_EX_LAYERED,

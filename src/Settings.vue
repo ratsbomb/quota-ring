@@ -1,0 +1,61 @@
+<script setup lang="ts">
+import {onMounted, reactive, ref} from 'vue'
+import {invoke} from '@tauri-apps/api/core'
+import {getVersion} from '@tauri-apps/api/app'
+import {messages} from './messages'
+import {providers, validColor, type Service} from './ringColors'
+
+const props = defineProps<{locale:'en'|'ko'; colors:Record<Service,string>}>()
+const emit = defineEmits<{back:[]; save:[service:Service, value:string]}>()
+const t = messages[props.locale]
+const draft = reactive({...props.colors})
+const installed = ref('')
+const latest = ref('')
+const update = ref<'idle'|'checking'|'current'|'available'|'error'>('idle')
+const palette = ['#258574','#e17b39','#4285dc','#a368d5','#d05475']
+function select(service:Service, value:string) {
+  draft[service] = value
+  emit('save',service,value)
+}
+async function check() {
+  update.value = 'checking'
+  try {
+    const response = await fetch('https://api.github.com/repos/ratsbomb/quota-ring/releases/latest',
+      {cache:'no-store', signal:AbortSignal.timeout(12000)})
+    if (!response.ok) throw Error()
+    const release = await response.json()
+    latest.value = release.tag_name
+    update.value = await invoke<boolean>('compare_release',{tag:latest.value}) ? 'available' : 'current'
+  } catch { update.value = 'error' }
+}
+onMounted(async () => { installed.value = await getVersion() })
+</script>
+
+<template>
+  <main class="settings">
+    <header><strong>{{t.settings}}</strong><button @click="emit('back')">{{t.back}}</button></header>
+    <h2>{{t.colors}}</h2>
+    <form v-for="id in providers" :key="id" @submit.prevent="select(id,draft[id])">
+      <label :for="id">{{id === 'codex' ? 'Codex' : 'Claude'}}</label>
+      <div class="controls">
+        <button v-for="color in palette" :key="color" type="button" class="swatch" :style="{background:color}" :aria-label="id+' '+color" :aria-pressed="colors[id].toLowerCase()===color" @click="select(id,color)"></button>
+        <button type="button" @click="select(id,'')">{{t.defaultColor}}</button>
+      </div>
+      <div class="controls"><input :id="id" v-model.trim="draft[id]" placeholder="#RRGGBB" pattern="#[0-9a-fA-F]{6}" maxlength="7" required><button :disabled="!validColor(draft[id])">{{t.apply}}</button></div>
+    </form>
+    <h2>{{t.updates}} <small>v{{installed}}</small></h2>
+    <button :disabled="update==='checking'" @click="check">{{update==='checking'?t.checking:t.checkUpdate}}</button>
+    <p role="status" aria-live="polite">{{update==='error'?t.updateError:update==='current'?t.current:update==='available'?t.available+' '+latest:''}}</p>
+    <button v-if="update==='available'" @click="invoke('open_release')">{{t.viewRelease}}</button>
+  </main>
+</template>
+
+<style scoped>
+.settings button,.settings input{font:inherit;font-size:12px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 7px}
+.settings form{margin:8px 0 12px}
+.settings label{font-weight:600;font-size:13px}
+.controls{display:flex;align-items:center;gap:5px;margin-top:4px}
+.controls .swatch{height:21px;width:21px;padding:0;border-radius:50%}
+.swatch[aria-pressed=true]{outline:2px solid var(--fg);outline-offset:1px}
+.controls input{width:90px}.settings button:disabled{opacity:.5}.settings p:empty{display:none}
+</style>

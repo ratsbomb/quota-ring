@@ -1,1 +1,1 @@
-{"identifier":"local","windows":["widget-*","details"],"permissions":["core:event:allow-listen","core:event:allow-unlisten"]}
+{"identifier":"local","windows":["widget-*","details"],"permissions":["core:event:allow-listen","core:event:allow-unlisten","core:app:allow-version"]}

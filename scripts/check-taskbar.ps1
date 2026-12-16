@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$OutputDirectory, [switch]$RequireRunning, [ValidateSet('Codex','Claude')][string]$Provider='Codex', [switch]$AllowUnavailable)
+param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$OutputDirectory, [switch]$RequireRunning, [ValidateSet('Codex','Claude')][string]$Provider='Codex', [switch]$AllowUnavailable, [switch]$FirstClick)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName UIAutomationClient
@@ -116,6 +116,7 @@ $deadline=(Get-Date).AddSeconds(60)
 do {
     $widget=[MonitorWindow]::Widget($Provider)
     if ($widget -ne [IntPtr]::Zero) {
+        if ($FirstClick) { break }
         $root=[Windows.Automation.AutomationElement]::FromHandle($widget)
         $condition=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button)
         $button=$root.FindAll([Windows.Automation.TreeScope]::Descendants,$condition) | Where-Object { $_.Current.Name -match $statusPattern } | Select-Object -First 1
@@ -128,12 +129,15 @@ $instance = Get-Process -Name 'quota-ring' | Where-Object Path -eq $exe | Select
 if (!$instance) { throw 'Requested executable is not running' }
 $opened=[MonitorWindow]::Details($instance.Id)
 if ($opened -ne [IntPtr]::Zero) {
+    if ($FirstClick) { throw 'Details already visible before first click' }
     [void][MonitorWindow]::PostMessage($opened,0x10,[IntPtr]::Zero,[IntPtr]::Zero)
     Start-Sleep -Milliseconds 500
 }
-Save-Window $widget widget
-if (!$button -or $button.Current.Name -notmatch $statusPattern) { throw 'Live quota button missing' }
-Write-Output $button.Current.Name
+if (!$FirstClick) {
+    Save-Window $widget widget
+    if (!$button -or $button.Current.Name -notmatch $statusPattern) { throw 'Live quota button missing' }
+    Write-Output $button.Current.Name
+}
 $prior = New-Object MonitorWindow+Point
 [void][MonitorWindow]::GetCursorPos([ref]$prior)
 try {
@@ -155,6 +159,11 @@ try {
     if ($popup -eq [IntPtr]::Zero -or ![MonitorWindow]::IsWindowVisible($popup)) { throw 'Details popup missing after one click' }
     $panelRoot=[Windows.Automation.AutomationElement]::FromHandle($popup)
     $serviceName=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$Provider)
-    if (!$panelRoot.FindFirst([Windows.Automation.TreeScope]::Descendants,$serviceName)) { throw "Wrong provider in details panel: $Provider" }
+    $deadline=(Get-Date).AddSeconds(5)
+    while (!$panelRoot.FindFirst([Windows.Automation.TreeScope]::Descendants,$serviceName)) {
+        if ((Get-Date) -ge $deadline) { throw "Wrong provider in details panel: $Provider" }
+        Start-Sleep -Milliseconds 50
+    }
+    if (![MonitorWindow]::IsWindowVisible($popup)) { throw 'Details closed while loading' }
     Save-Window $popup details
 } finally { [void][MonitorWindow]::SetCursorPos($prior.X,$prior.Y) }

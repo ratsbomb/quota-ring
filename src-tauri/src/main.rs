@@ -133,9 +133,6 @@ fn main() {
         ])
         .on_window_event(|w, e| {
             if w.label() == "details" {
-                if matches!(e, tauri::WindowEvent::Focused(false)) {
-                    let _ = w.hide();
-                }
                 if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                     api.prevent_close();
                     let _ = w.hide();
@@ -143,6 +140,7 @@ fn main() {
             }
         })
         .setup(|app| {
+            input::attach_details(&app.get_webview_window("details").unwrap())?;
             for (base, title) in [
                 ("widget", "Codex weekly usage"),
                 ("widget-claude", "Claude five-hour usage"),

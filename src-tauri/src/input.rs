@@ -20,6 +20,32 @@ struct Input {
     button: HWND,
 }
 
+// WebView2 can move keyboard focus between the host and its children while the
+// popup is opening. Only deactivation of the top-level window is a dismissal.
+unsafe extern "system" fn details_messages(
+    hwnd: HWND,
+    msg: u32,
+    wp: WPARAM,
+    lp: LPARAM,
+    _: usize,
+    _: usize,
+) -> LRESULT {
+    if msg == WM_ACTIVATE && wp as u16 == WA_INACTIVE as u16 && IsWindowVisible(hwnd) != 0 {
+        ShowWindow(hwnd, SW_HIDE);
+    }
+    DefSubclassProc(hwnd, msg, wp, lp)
+}
+
+pub fn attach_details(details: &WebviewWindow) -> std::io::Result<()> {
+    let hwnd = details.hwnd().map_err(std::io::Error::other)?.0;
+    if unsafe { SetWindowSubclass(hwnd, Some(details_messages), 1, 0) } == 0 {
+        return Err(std::io::Error::other(
+            "Cannot attach details activation handler",
+        ));
+    }
+    Ok(())
+}
+
 unsafe fn resize(parent: HWND, button: HWND) {
     let mut r = RECT::default();
     GetClientRect(parent, &mut r);

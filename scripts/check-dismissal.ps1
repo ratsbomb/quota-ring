@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$OutputDirectory)
+param([Parameter(Mandatory)][string]$Executable, [Parameter(Mandatory)][string]$OutputDirectory, [ValidateSet('Codex','Claude')][string]$Provider='Codex')
 $ErrorActionPreference = 'Stop'
 # Use a blank window with its own UI thread for the outside click.
 Add-Type -AssemblyName System.Windows.Forms
@@ -28,11 +28,12 @@ try {
     $app = Get-Process ai-usage-monitor | Where-Object Path -eq $Executable
     foreach ($round in 1..3) {
         foreach ($target in 'outside','ring') {
-            & "$PSScriptRoot/check-taskbar.ps1" -Executable $Executable -RequireRunning -OutputDirectory $OutputDirectory
+            & "$PSScriptRoot/check-taskbar.ps1" -Executable $Executable -RequireRunning -Provider $Provider -OutputDirectory $OutputDirectory
             $panel = [MonitorWindow]::Details($app.Id)
-            $window = if ($target -eq 'ring') { [MonitorWindow]::Widget() } else { $outsideHwnd }
+            $window = if ($target -eq 'ring') { [MonitorWindow]::Widget($Provider) } else { $outsideHwnd }
             if ($target -eq 'outside') {
                 $bounds = [Windows.Forms.Screen]::FromHandle($panel).Bounds
+                [void][MonitorWindow]::SetThreadDpiAwarenessContext([IntPtr](-4))
                 $panelRect = [MonitorWindow+Rect]::new()
                 [void][MonitorWindow]::GetWindowRect($panel,[ref]$panelRect)
                 $x = if ($panelRect.Left -lt $bounds.Left+$bounds.Width/2) { $bounds.Right-250 } else { $bounds.Left+10 }
@@ -46,13 +47,12 @@ try {
             $point.X = ($rect.Left+$rect.Right)/2
             $point.Y = ($rect.Top+$rect.Bottom)/2
             $hit = [MonitorWindow]::WindowFromPoint($point)
-            if ($hit -ne $window -and ![MonitorWindow]::IsChild($window,$hit)) { throw "Click target covered: $target" }
+            if ($hit -ne $window -and ![MonitorWindow]::IsChild($window,$hit)) { throw "Click target covered: $target hwnd=$window hit=$hit at $($point.X),$($point.Y), visible=$([MonitorWindow]::IsWindowVisible($window))" }
             $prior = [MonitorWindow+Point]::new()
             [void][MonitorWindow]::GetCursorPos([ref]$prior)
             try {
                 if (![MonitorWindow]::IsWindowVisible($panel)) { throw 'Panel closed before click' }
-                $watch = [Diagnostics.Stopwatch]::StartNew()
-                [MonitorWindow]::Click($point)
+                $watch = [MonitorWindow]::Click($point)
                 do {
                     if (![MonitorWindow]::IsWindowVisible($panel)) { break }
                     Start-Sleep -Milliseconds 5

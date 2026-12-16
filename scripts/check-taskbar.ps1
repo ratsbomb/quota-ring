@@ -20,17 +20,44 @@ public class MonitorWindow {
     [StructLayout(LayoutKind.Sequential)]
     struct Input { public uint type; public MouseInput mouse; }
     [DllImport("user32.dll")] static extern uint SendInput(uint count,Input[] events,int size);
-    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
-    public static void Click(Point p) {
-        // Submit movement and button events together at physical virtual-desktop coordinates.
-        int x=(int)(((long)(p.X-GetSystemMetrics(76))*65536+32768)/GetSystemMetrics(78));
-        int y=(int)(((long)(p.Y-GetSystemMetrics(77))*65536+32768)/GetSystemMetrics(79));
+    [DllImport("user32.dll")] static extern bool SetPhysicalCursorPos(int x,int y);
+    [DllImport("user32.dll")] static extern bool GetPhysicalCursorPos(out Point p);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPhysicalPoint(Point p);
+    static void PressAndRelease() {
         var events=new Input[]{
-            new Input{mouse=new MouseInput{x=x,y=y,flags=0xc001}},
             new Input{mouse=new MouseInput{flags=2}},
             new Input{mouse=new MouseInput{flags=4}}
         };
-        if(SendInput(3,events,Marshal.SizeOf(typeof(Input)))!=3) throw new InvalidOperationException("Mouse input failed");
+        if(SendInput(2,events,Marshal.SizeOf(typeof(Input)))!=2) throw new InvalidOperationException("Mouse input failed");
+    }
+    static bool PointAt(Point p,IntPtr target) {
+        if(!SetPhysicalCursorPos(p.X,p.Y)) throw new InvalidOperationException("Cannot position pointer");
+        System.Threading.Thread.Sleep(80);
+        Point actual;
+        return GetPhysicalCursorPos(out actual) && WindowFromPhysicalPoint(actual)==target;
+    }
+    public static System.Diagnostics.Stopwatch Click(Point p) {
+        var target=WindowFromPhysicalPoint(p);
+        if(target==IntPtr.Zero || !PointAt(p,target)) throw new InvalidOperationException("Click target moved");
+        var watch=System.Diagnostics.Stopwatch.StartNew();
+        PressAndRelease();
+        return watch;
+    }
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string name);
+    public static bool TryClickWidget(IntPtr widget) {
+        // UI Automation, screen capture and taskbar layout can all run before this check.
+        // Re-read the current native button bounds at the point of input dispatch.
+        var previous=SetThreadDpiAwarenessContext(new IntPtr(-4));
+        try {
+            var button=FindWindowEx(widget,IntPtr.Zero,"Button",null);
+            Rect r;
+            if(button==IntPtr.Zero || !IsWindowVisible(button) || !GetWindowRect(button,out r)
+                || r.Left>=r.Right || r.Top>=r.Bottom) return false;
+            var p=new Point {X=r.Left+(r.Right-r.Left)/2,Y=r.Top+(r.Bottom-r.Top)/2};
+            if(WindowFromPhysicalPoint(p)!=button || !PointAt(p,button)) return false;
+            PressAndRelease();
+            return true;
+        } finally { SetThreadDpiAwarenessContext(previous); }
     }
     public struct Point { public int X,Y; }
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point p);
@@ -59,7 +86,7 @@ public class MonitorWindow {
         IntPtr found=IntPtr.Zero;
         EnumChildWindows(FindWindow("Shell_TrayWnd",null), delegate(IntPtr h, IntPtr unused) {
             var title=new StringBuilder(128); GetWindowText(h,title,128);
-            if(title.ToString()==provider+" weekly usage" && IsWindowVisible(h)) {found=h;return false;}
+            if(title.ToString()==(provider=="Claude" ? "Claude five-hour usage" : "Codex weekly usage") && IsWindowVisible(h)) {found=h;return false;}
             return true;
         },IntPtr.Zero);
         return found;
@@ -107,28 +134,27 @@ if ($opened -ne [IntPtr]::Zero) {
 Save-Window $widget widget
 if (!$button -or $button.Current.Name -notmatch $statusPattern) { throw 'Live quota button missing' }
 Write-Output $button.Current.Name
-$rect = New-Object MonitorWindow+Rect
-[void][MonitorWindow]::GetWindowRect($widget,[ref]$rect)
 $prior = New-Object MonitorWindow+Point
 [void][MonitorWindow]::GetCursorPos([ref]$prior)
-$point = New-Object MonitorWindow+Point
-$point.X = [int](($rect.Left + $rect.Right)/2)
-$point.Y = [int](($rect.Top + $rect.Bottom)/2)
-$hit = [MonitorWindow]::WindowFromPoint($point)
-if ($hit -ne $widget -and ![MonitorWindow]::IsChild($widget,$hit)) { throw "Ring is covered at $($point.X),$($point.Y) by HWND $hit" }
 try {
-    [MonitorWindow]::Click($point)
-    Start-Sleep -Milliseconds 500
+    $deadline=(Get-Date).AddSeconds(5)
+    do {
+        $widget=[MonitorWindow]::Widget($Provider)
+        if ($widget -ne [IntPtr]::Zero -and [MonitorWindow]::TryClickWidget($widget)) { break }
+        if ((Get-Date) -ge $deadline) { throw "Native $Provider ring is covered or unavailable" }
+        Start-Sleep -Milliseconds 50
+    } while ($true)
+    # No click retries: wait for the panel opened by that single input.
+    $deadline=(Get-Date).AddSeconds(10)
+    do {
+        $popup=[MonitorWindow]::Details($instance.Id)
+        if ($popup -ne [IntPtr]::Zero) { break }
+        Start-Sleep -Milliseconds 50
+    } while ((Get-Date) -lt $deadline)
+    Start-Sleep -Milliseconds 400
+    if ($popup -eq [IntPtr]::Zero -or ![MonitorWindow]::IsWindowVisible($popup)) { throw 'Details popup missing after one click' }
+    $panelRoot=[Windows.Automation.AutomationElement]::FromHandle($popup)
+    $serviceName=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$Provider)
+    if (!$panelRoot.FindFirst([Windows.Automation.TreeScope]::Descendants,$serviceName)) { throw "Wrong provider in details panel: $Provider" }
+    Save-Window $popup details
 } finally { [void][MonitorWindow]::SetCursorPos($prior.X,$prior.Y) }
-$deadline=(Get-Date).AddSeconds(10)
-do {
-    $popup=[MonitorWindow]::Details($instance.Id)
-    if ($popup -ne [IntPtr]::Zero) { break }
-    Start-Sleep -Milliseconds 100
-} while ((Get-Date) -lt $deadline)
-Start-Sleep -Milliseconds 400
-if ($popup -eq [IntPtr]::Zero -or ![MonitorWindow]::IsWindowVisible($popup)) { throw 'Details popup missing' }
-$panelRoot=[Windows.Automation.AutomationElement]::FromHandle($popup)
-$serviceName=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$Provider)
-if (!$panelRoot.FindFirst([Windows.Automation.TreeScope]::Descendants,$serviceName)) { throw "Wrong provider in details panel: $Provider" }
-Save-Window $popup details

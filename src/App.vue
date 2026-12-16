@@ -22,10 +22,13 @@ const name=computed(()=>service.value==='claude'?'Claude':'Codex')
 const state=computed(()=>dashboard.value[service.value])
 const now=ref(Date.now()/1000)
 const percent=computed(()=>state.value.usage?.percent)
+const accent=computed(()=>service.value==='claude'?'#e17b39':color(percent.value))
 const left=computed(()=>quotaLeft(percent.value))
+const primary=computed(()=>service.value==='claude'?state.value.usage?.shortWindow:state.value.usage)
+const primaryLeft=computed(()=>quotaLeft(primary.value?.percent))
 const days=computed(()=>(state.value.usage?.daily??[]).slice().sort((a,b)=>a.startDate.localeCompare(b.startDate)).slice(-7))
 const peak=computed(()=>Math.max(1,...days.value.map(d=>d.tokens)))
-const tip=computed(()=>state.value.error??(left.value==null?t.connecting(name.value):t.tip(left.value,name.value)))
+const tip=computed(()=>state.value.error??(primaryLeft.value==null?(state.value.usage?t.unavailableQuota:t.connecting(name.value)):t.tip(primaryLeft.value,name.value)))
 let unsubscribe:UnlistenFn|undefined
 let clock:ReturnType<typeof setInterval>
 function dismissOnEscape(event: KeyboardEvent) {
@@ -41,14 +44,13 @@ onUnmounted(()=>{clearInterval(clock);unsubscribe?.();window.removeEventListener
 </script>
 <template>
   <button v-if="widget" class="widget" :class="{stale:state.error}" :title="tip" :aria-label="tip" @click="invoke('toggle_details')">
-    <span class="ring" :style="{'--arc':(left??0)+'%','--ink':color(percent)}"><b>{{left==null?'–':left+'%'}}</b></span>
-    <span class="service">{{name}}</span>
+    <span class="ring" :style="{'--arc':(primaryLeft??0)+'%','--ink':accent}"><b>{{primaryLeft==null?'–':primaryLeft+'%'}}</b></span>
   </button>
-  <main v-else :aria-label="t.quota">
-    <header><strong>{{name}}</strong><span>{{t.quota}}</span></header>
-    <div class="value">{{left??'–'}}<small>%</small> <span v-if="percent!=null" class="used">{{percent}}% {{t.used}}</span></div>
-    <div class="track"><i :style="{width:(left??0)+'%',background:color(percent)}"/></div>
-    <p>{{remaining(state.usage?.resetsAt,now,locale)}}<br><small v-if="state.usage?.resetsAt">{{t.reset(new Date(state.usage.resetsAt*1000).toLocaleString(locale))}}</small></p>
+  <main v-else :aria-label="name">
+    <header><strong>{{name}}</strong><span>{{service==='claude'?t.fiveHour:t.quota}}</span></header>
+    <div class="value">{{primaryLeft??'–'}}<small v-if="primaryLeft!=null">%</small> <span v-if="primary" class="used">{{primary.percent}}% {{t.used}}</span></div>
+    <div class="track"><i :style="{width:(primaryLeft??0)+'%',background:accent}"/></div>
+    <p>{{remaining(primary?.resetsAt,now,locale)}}<br><small v-if="primary?.resetsAt">{{t.reset(new Date(primary.resetsAt*1000).toLocaleString(locale))}}</small></p>
     <template v-if="service==='codex'">
     <h2>{{t.daily}}</h2>
     <div v-if="days.length" class="chart">
@@ -59,10 +61,11 @@ onUnmounted(()=>{clearInterval(clock);unsubscribe?.();window.removeEventListener
     </div>
     <p v-else>{{state.usage?t.unavailable:t.waiting}}</p>
     </template>
-    <section v-else-if="state.usage?.shortWindow">
-      <h2>{{t.fiveHour}}</h2>
-      <strong>{{quotaLeft(state.usage.shortWindow.percent)}}%</strong>
-      <p>{{remaining(state.usage.shortWindow.resetsAt,now,locale)}}</p>
+    <section v-else>
+      <h2>{{t.quota}}</h2>
+      <strong>{{left==null?'–':left+'%'}}</strong>
+      <div v-if="left!=null" class="track weekly-track" role="meter" :aria-label="t.quota" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="left"><i :style="{width:left+'%',background:accent}"/></div>
+      <p>{{remaining(state.usage?.resetsAt,now,locale)}}<br><small v-if="state.usage?.resetsAt">{{t.reset(new Date(state.usage.resetsAt*1000).toLocaleString(locale))}}</small></p>
     </section>
     <footer><span role="status">{{state.error?state.error+' · '+t.retry:state.updated?t.updated+' '+new Date(state.updated*1000).toLocaleTimeString(locale):t.connecting(name)}}</span><button @click="invoke('quit')">{{t.quit}}</button></footer>
   </main>
@@ -70,6 +73,6 @@ onUnmounted(()=>{clearInterval(clock);unsubscribe?.();window.removeEventListener
 <style>
 :root{font-family:"Segoe UI",sans-serif;color-scheme:light dark;--panel:#f8faf9;--fg:#182d2a;--sub:#536961;--line:#cddad5;--bar:#238574}
 @media(prefers-color-scheme:dark){:root{--panel:#17221f;--fg:#eef5f1;--sub:#a9bdb5;--line:#394b45;--bar:#63bca8}}
-*{box-sizing:border-box}body{color:var(--fg);background:transparent}button{font:inherit;color:inherit;cursor:pointer}.widget{height:100vh;width:100vw;display:flex;flex-direction:column;align-items:center;justify-content:center;background:transparent;border:0;padding:0}.service{font-size:9px;line-height:11px;font-weight:600}.ring{display:grid;place-items:center;width:min(34px,94vw,calc(100vh - 12px));aspect-ratio:1;border-radius:100%;background:conic-gradient(var(--ink) var(--arc),var(--line) 0)}.ring b{display:grid;place-items:center;background:var(--panel);width:78%;height:78%;border-radius:100%;font-size:9px}.stale .ring{outline:1px dashed var(--sub)}
-main{margin:8px;padding:18px 20px;height:calc(100vh - 16px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 7px #0003}header,footer{display:flex;align-items:center;justify-content:space-between}header strong{font-size:20px}header span,small,footer{color:var(--sub)}.value{font-size:46px;font-weight:650;line-height:1.3}.used{font-size:13px;font-weight:500;color:var(--sub)}.value small{font-size:22px;margin-left:3px}.track{height:5px;background:var(--line);border-radius:4px;overflow:hidden}.track i,.chart i{display:block;height:100%}p{font-size:14px;line-height:1.55;margin:12px 0}h2{font-size:15px;margin:16px 0 8px}.chart{display:flex;gap:5px;height:90px}.chart div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}.chart i{background:var(--bar);width:65%;border-radius:3px 3px 0 0}.chart small{font-size:10px}footer{border-top:1px solid var(--line);padding-top:10px;margin-top:14px;font-size:11px;gap:8px}footer button{background:transparent;border:1px solid var(--line);border-radius:5px;padding:3px 8px;white-space:nowrap}
+*{box-sizing:border-box}body{color:var(--fg);background:transparent}button{font:inherit;color:inherit;cursor:pointer}.widget{height:100vh;width:100vw;display:flex;flex-direction:column;align-items:center;justify-content:center;background:transparent;border:0;padding:0}.ring{display:grid;place-items:center;width:min(34px,94vw,94vh);aspect-ratio:1;border-radius:100%;background:conic-gradient(var(--ink) var(--arc),var(--line) 0)}.ring b{display:grid;place-items:center;background:var(--panel);width:78%;height:78%;border-radius:100%;font-size:9px}.stale .ring{outline:1px dashed var(--sub)}
+main{margin:8px;padding:18px 20px;height:calc(100vh - 16px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 7px #0003}header,footer{display:flex;align-items:center;justify-content:space-between}header strong{font-size:20px}header span,small,footer{color:var(--sub)}.value{font-size:46px;font-weight:650;line-height:1.3}.used{font-size:13px;font-weight:500;color:var(--sub)}.value small{font-size:22px;margin-left:3px}.track{height:5px;background:var(--line);border-radius:4px;overflow:hidden}.weekly-track{margin-top:6px}.track i,.chart i{display:block;height:100%}p{font-size:14px;line-height:1.55;margin:12px 0}h2{font-size:15px;margin:16px 0 8px}.chart{display:flex;gap:5px;height:90px}.chart div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}.chart i{background:var(--bar);width:65%;border-radius:3px 3px 0 0}.chart small{font-size:10px}footer{border-top:1px solid var(--line);padding-top:10px;margin-top:14px;font-size:11px;gap:8px}footer button{background:transparent;border:1px solid var(--line);border-radius:5px;padding:3px 8px;white-space:nowrap}
 </style>

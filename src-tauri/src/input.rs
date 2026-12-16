@@ -26,6 +26,32 @@ unsafe fn resize(parent: HWND, button: HWND) {
     SetWindowPos(button, HWND_TOP, 0, 0, r.right, r.bottom, SWP_NOACTIVATE);
 }
 
+// Explorer can change activation or capture between mouse-down and mouse-up.
+// Dispatch one activation on press; keep standard button notifications for UIA and keyboard.
+unsafe extern "system" fn button_messages(
+    hwnd: HWND,
+    msg: u32,
+    wp: WPARAM,
+    lp: LPARAM,
+    _: usize,
+    _: usize,
+) -> LRESULT {
+    match msg {
+        WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
+        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK => {
+            SendMessageW(
+                GetParent(hwnd),
+                WM_COMMAND,
+                BN_CLICKED as WPARAM,
+                hwnd as LPARAM,
+            );
+            0
+        }
+        WM_LBUTTONUP => 0,
+        _ => DefSubclassProc(hwnd, msg, wp, lp),
+    }
+}
+
 unsafe extern "system" fn messages(
     hwnd: HWND,
     msg: u32,
@@ -67,12 +93,12 @@ pub fn attach(widget: &WebviewWindow) -> std::io::Result<()> {
         let korean = crate::locale::display_language() == "ko";
         let (name, tip) = match (widget.label().starts_with("widget-claude-"), korean) {
             (true, true) => (
-                w!("Claude 주간 잔여량 · 상세 보기"),
-                w!("Claude 주간 한도 중 남은 비율 · 클릭하여 상세 보기"),
+                w!("Claude 5시간 잔여량 · 상세 보기"),
+                w!("Claude 5시간 한도 중 남은 비율 · 클릭하여 상세 보기"),
             ),
             (true, false) => (
-                w!("Claude weekly quota · Show details"),
-                w!("Remaining weekly Claude quota · Click for details"),
+                w!("Claude five-hour quota · Show details"),
+                w!("Remaining five-hour Claude quota · Click for details"),
             ),
             (false, true) => (
                 w!("Codex 주간 잔여량 · 상세 보기"),
@@ -111,6 +137,9 @@ pub fn attach(widget: &WebviewWindow) -> std::io::Result<()> {
         if SetWindowSubclass(parent, Some(messages), 1, data as usize) == 0 {
             drop(Box::from_raw(data));
             return Err(std::io::Error::other("Cannot attach taskbar input"));
+        }
+        if SetWindowSubclass(button, Some(button_messages), 1, 0) == 0 {
+            return Err(std::io::Error::other("Cannot attach taskbar button input"));
         }
         resize(parent, button);
         let tooltip = CreateWindowExW(

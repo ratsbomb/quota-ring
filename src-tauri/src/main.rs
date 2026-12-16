@@ -145,7 +145,7 @@ fn main() {
         .setup(|app| {
             for (base, title) in [
                 ("widget", "Codex weekly usage"),
-                ("widget-claude", "Claude weekly usage"),
+                ("widget-claude", "Claude five-hour usage"),
             ] {
                 TaskbarWindowController::new(app.handle(), base, move |app, label| {
                     let widget = taskbar_window_builder(
@@ -161,6 +161,8 @@ fn main() {
                 })
                 .options(TaskbarContentHostOptions {
                     preferred_width: Some(48.0),
+                    // Move the visible ring and its native click target directly to the new slot.
+                    animate_layout_changes: Some(false),
                     ..Default::default()
                 })
                 .start()?;

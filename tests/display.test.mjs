@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {remaining,color,quotaLeft} from '../src/display.mjs'
+import {remaining,color,quotaLeft,isLowQuota} from '../src/display.mjs'
 test('quota colors change at 70 and 90 percent',()=>{
   assert.notEqual(color(69),color(70))
   assert.equal(color(70),color(89))
@@ -21,4 +21,9 @@ test('shows weekly quota remaining including unknown and boundary cases',()=>{
 test('English countdown uses the selected display language',()=>{
   assert.equal(remaining(90000,0,'en'),'1d 1h left')
   assert.equal(remaining(null,0,'en'),'Reset time unavailable')
+})
+
+test('taskbar warning follows the remaining quota through depletion and reset',()=>{
+  assert.deepEqual([20.01,20,19.5,0,100,null,undefined].map(isLowQuota),
+    [false,true,true,true,false,false,false])
 })

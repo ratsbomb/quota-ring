@@ -19,3 +19,7 @@ export function remaining(reset, now, locale) {
 export function quotaLeft(used) {
   return used == null ? null : Number((100 - used).toFixed(2))
 }
+
+export function isLowQuota(remainingPercent) {
+  return Number.isFinite(remainingPercent) && remainingPercent >= 0 && remainingPercent <= 20
+}

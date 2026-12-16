@@ -43,7 +43,7 @@ onMounted(async()=>{
 onUnmounted(()=>{clearInterval(clock);unsubscribe?.();window.removeEventListener('keydown',dismissOnEscape)})
 </script>
 <template>
-  <button v-if="widget" class="widget" :class="{stale:state.error, 'low-quota':isLowQuota(primaryLeft)}" :title="tip" :aria-label="tip" @click="invoke('toggle_details')">
+  <button v-if="widget" class="widget" :class="{stale:state.error, 'low-quota':isLowQuota(primaryLeft)}" :aria-label="tip" @click="invoke('toggle_details')">
     <span class="ring" :style="{'--arc':(primaryLeft??0)+'%','--ink':accent}"><b>{{primaryLeft==null?'–':primaryLeft+'%'}}</b></span>
   </button>
   <main v-else :aria-label="name">
@@ -75,6 +75,11 @@ onUnmounted(()=>{clearInterval(clock);unsubscribe?.();window.removeEventListener
 @media(prefers-color-scheme:dark){:root{--panel:#17221f;--fg:#eef5f1;--sub:#a9bdb5;--line:#394b45;--bar:#63bca8}}
 *{box-sizing:border-box}body{color:var(--fg);background:transparent}button{font:inherit;color:inherit;cursor:pointer}.widget{height:100vh;width:100vw;display:flex;flex-direction:column;align-items:center;justify-content:center;background:transparent;border:0;padding:0}.ring{display:grid;place-items:center;width:min(34px,94vw,94vh);aspect-ratio:1;border-radius:100%;background:conic-gradient(var(--ink) var(--arc),var(--line) 0)}.ring b{display:grid;place-items:center;background:var(--panel);width:78%;height:78%;border-radius:100%;font-size:9px}.stale .ring{outline:1px dashed var(--sub)}
 main{margin:8px;padding:18px 20px;height:calc(100vh - 16px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 7px #0003}header,footer{display:flex;align-items:center;justify-content:space-between}header strong{font-size:20px}header span,small,footer{color:var(--sub)}.value{font-size:46px;font-weight:650;line-height:1.3}.used{font-size:13px;font-weight:500;color:var(--sub)}.value small{font-size:22px;margin-left:3px}.track{height:5px;background:var(--line);border-radius:4px;overflow:hidden}.weekly-track{margin-top:6px}.track i,.chart i{display:block;height:100%}p{font-size:14px;line-height:1.55;margin:12px 0}h2{font-size:15px;margin:16px 0 8px}.chart{display:flex;gap:5px;height:90px}.chart div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}.chart i{background:var(--bar);width:65%;border-radius:3px 3px 0 0}.chart small{font-size:10px}footer{border-top:1px solid var(--line);padding-top:10px;margin-top:14px;font-size:11px;gap:8px}footer button{background:transparent;border:1px solid var(--line);border-radius:5px;padding:3px 8px;white-space:nowrap}
+.ring-hover .widget, .widget:focus-visible {
+  border-radius: 5px;
+  background: color-mix(in srgb, CanvasText 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, CanvasText 25%, transparent);
+}
 .low-quota .ring {
   position: relative;
   width: min(34px, calc(100vw - 8px), calc(100vh - 8px));

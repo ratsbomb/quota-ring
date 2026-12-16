@@ -33,6 +33,8 @@ pub struct QuotaWindow {
 
 pub trait Provider {
     async fn read(&self) -> Result<Usage, String>;
+    // None means the CLI could not confirm either state.
+    async fn signed_in(&self) -> Option<bool>;
 }
 pub struct Codex;
 
@@ -126,6 +128,30 @@ fn weekly(result: &Value) -> Result<(f64, Option<i64>), String> {
     .into())
 }
 impl Provider for Codex {
+    async fn signed_in(&self) -> Option<bool> {
+        let output = timeout(Duration::from_secs(10), async {
+            Command::new(executable().await.ok()?)
+                .args(["login", "status"])
+                .creation_flags(HIDDEN)
+                .kill_on_drop(true)
+                .output()
+                .await
+                .ok()
+        })
+        .await
+        .ok()??;
+        if output.status.success() {
+            return Some(true);
+        }
+        [output.stderr, output.stdout]
+            .iter()
+            .any(|stream| {
+                String::from_utf8_lossy(stream)
+                    .lines()
+                    .any(|line| line.trim().eq_ignore_ascii_case("Not logged in"))
+            })
+            .then_some(false)
+    }
     async fn read(&self) -> Result<Usage, String> {
         timeout(Duration::from_secs(40), async {
             let mut child = Command::new(executable().await?).arg("app-server").creation_flags(HIDDEN)

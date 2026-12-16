@@ -106,6 +106,21 @@ async fn request(
 }
 
 impl Provider for Claude {
+    async fn signed_in(&self) -> Option<bool> {
+        let output = timeout(
+            Duration::from_secs(10),
+            command()
+                .ok()?
+                .args(["auth", "status", "--json"])
+                .creation_flags(0x08000000)
+                .kill_on_drop(true)
+                .output(),
+        )
+        .await
+        .ok()?
+        .ok()?;
+        serde_json::from_slice::<Value>(&output.stdout).ok()?["loggedIn"].as_bool()
+    }
     async fn read(&self) -> Result<Usage, String> {
         timeout(Duration::from_secs(40), async {
             let mut cmd = command()?;

@@ -1,3 +1,4 @@
+use crate::locale::text;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{path::PathBuf, process::Stdio, time::Duration};
@@ -41,13 +42,17 @@ async fn executable() -> Result<PathBuf, String> {
     }
     let output = Command::new("powershell.exe").creation_flags(HIDDEN).kill_on_drop(true)
         .args(["-NoProfile","-NonInteractive","-Command","[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); (Get-AppxPackage OpenAI.Codex).InstallLocation"])
-        .output().await.map_err(|_| "Windows Codex 경로를 확인할 수 없습니다.")?;
+        .output().await.map_err(|_| text("Windows Codex 경로를 확인할 수 없습니다.", "Cannot locate Windows Codex."))?;
     let base = String::from_utf8_lossy(&output.stdout);
     let path = PathBuf::from(base.trim()).join("app/resources/codex.exe");
     if path.is_absolute() && path.is_file() {
         Ok(path)
     } else {
-        Err("Windows Codex CLI를 찾을 수 없습니다. CODEX_CLI_PATH를 확인하세요.".into())
+        Err(text(
+            "Windows Codex CLI를 찾을 수 없습니다. CODEX_CLI_PATH를 확인하세요.",
+            "Windows Codex CLI was not found. Check CODEX_CLI_PATH.",
+        )
+        .into())
     }
 }
 
@@ -60,7 +65,7 @@ impl Rpc {
         self.input
             .write_all(format!("{message}\n").as_bytes())
             .await
-            .map_err(|_| "Codex 연결이 끊겼습니다.".to_string())
+            .map_err(|_| text("Codex 연결이 끊겼습니다.", "Codex disconnected.").to_string())
     }
     async fn request(&mut self, id: u32, method: &str, params: Value) -> Result<Value, String> {
         self.send(json!({"id":id,"method":method,"params":params}))
@@ -69,16 +74,27 @@ impl Rpc {
             .output
             .next_line()
             .await
-            .map_err(|_| "Codex 응답 읽기 실패")?
+            .map_err(|_| text("Codex 응답 읽기 실패", "Could not read the Codex response."))?
         {
-            let msg: Value = serde_json::from_str(&line).map_err(|_| "Codex 응답 형식 오류")?;
+            let msg: Value = serde_json::from_str(&line)
+                .map_err(|_| text("Codex 응답 형식 오류", "Invalid Codex response."))?;
             if msg.get("id") == Some(&json!(id)) && msg.get("method").is_none() {
                 return msg.get("result").cloned().ok_or_else(|| {
-                    format!("{method} 실패 · Windows Codex 로그인 상태를 확인하세요.")
+                    format!(
+                        "{method} · {}",
+                        text(
+                            "Windows Codex 로그인 상태를 확인하세요.",
+                            "Check your Windows Codex sign-in."
+                        )
+                    )
                 });
             }
         }
-        Err("Codex 연결이 종료되었습니다.".into())
+        Err(text(
+            "Codex 연결이 종료되었습니다.",
+            "Codex closed the connection.",
+        )
+        .into())
     }
 }
 fn weekly(result: &Value) -> Result<(f64, Option<i64>), String> {
@@ -95,14 +111,18 @@ fn weekly(result: &Value) -> Result<(f64, Option<i64>), String> {
             }
         }
     }
-    Err("계정 응답에 주간 한도가 없습니다.".into())
+    Err(text(
+        "계정 응답에 주간 한도가 없습니다.",
+        "No weekly quota was returned.",
+    )
+    .into())
 }
 impl Provider for Codex {
     async fn read(&self) -> Result<Usage, String> {
         timeout(Duration::from_secs(40), async {
             let mut child = Command::new(executable().await?).arg("app-server").creation_flags(HIDDEN)
                 .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true)
-                .spawn().map_err(|_| "Windows Codex를 실행할 수 없습니다.")?;
+                .spawn().map_err(|_| text("Windows Codex를 실행할 수 없습니다.", "Could not start Windows Codex."))?;
             let mut rpc = Rpc { input: child.stdin.take().unwrap(), output: BufReader::new(child.stdout.take().unwrap()).lines() };
             rpc.request(1,"initialize",json!({"clientInfo":{"name":"ai_usage_monitor","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}})).await?;
             rpc.send(json!({"method":"initialized"})).await?;
@@ -110,7 +130,7 @@ impl Provider for Codex {
             let daily = timeout(Duration::from_secs(8), rpc.request(3,"account/usage/read",Value::Null)).await.ok().and_then(Result::ok)
                 .and_then(|v| serde_json::from_value::<Vec<Day>>(v["dailyUsageBuckets"].clone()).ok());
             Ok(Usage { percent, resets_at, daily })
-        }).await.map_err(|_| "Windows Codex 응답 시간이 초과되었습니다.")?
+        }).await.map_err(|_| text("Windows Codex 응답 시간이 초과되었습니다.", "Windows Codex timed out."))?
     }
 }
 

@@ -4,12 +4,16 @@ export function color(percent) {
   if (percent >= 70) return '#e4a53b'
   return '#24ad90'
 }
-export function remaining(reset, now) {
-  if (reset == null) return '초기화 시간 미제공'
+export function remaining(reset, now, locale) {
+  if (reset == null) return locale === 'ko' ? '초기화 시간 미제공' : 'Reset time unavailable'
   const minutes = Math.ceil((reset - now) / 60)
-  if (minutes <= 0) return '새 한도 확인 대기'
+  if (minutes <= 0) return locale === 'ko' ? '새 한도 확인 대기' : 'Waiting for quota reset'
   const days = Math.floor(minutes / 1440)
   const hours = Math.floor(minutes % 1440 / 60)
+  if (locale !== 'ko') {
+    const duration = days ? days+'d '+hours+'h' : hours ? hours+'h '+minutes%60+'m' : minutes+'m'
+    return duration+' left'
+  }
   return days ? days+'일 '+hours+'시간 남음' : hours ? hours+'시간 '+minutes%60+'분 남음' : minutes+'분 남음'
 }
 export function quotaLeft(used) {

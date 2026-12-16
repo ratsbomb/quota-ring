@@ -15,12 +15,29 @@ public class MonitorWindow {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out Rect rect);
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+    [StructLayout(LayoutKind.Sequential)]
+    struct MouseInput { public int x,y; public uint data,flags,time; public UIntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Input { public uint type; public MouseInput mouse; }
+    [DllImport("user32.dll")] static extern uint SendInput(uint count,Input[] events,int size);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    public static void Click(Point p) {
+        // Submit movement and button events together at physical virtual-desktop coordinates.
+        int x=(int)(((long)(p.X-GetSystemMetrics(76))*65536+32768)/GetSystemMetrics(78));
+        int y=(int)(((long)(p.Y-GetSystemMetrics(77))*65536+32768)/GetSystemMetrics(79));
+        var events=new Input[]{
+            new Input{mouse=new MouseInput{x=x,y=y,flags=0xc001}},
+            new Input{mouse=new MouseInput{flags=2}},
+            new Input{mouse=new MouseInput{flags=4}}
+        };
+        if(SendInput(3,events,Marshal.SizeOf(typeof(Input)))!=3) throw new InvalidOperationException("Mouse input failed");
+    }
     public struct Point { public int X,Y; }
     [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point p);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point p);
     [DllImport("user32.dll")] public static extern bool IsChild(IntPtr parent,IntPtr h);
-    [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint dx,uint dy,uint data,UIntPtr extra);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr z,int x,int y,int w,int height,uint flags);
     public struct Rect { public int Left,Top,Right,Bottom; }
     [DllImport("user32.dll")] static extern bool EnumWindows(Visitor callback,IntPtr p);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
@@ -98,14 +115,15 @@ $point.Y = [int](($rect.Top + $rect.Bottom)/2)
 $hit = [MonitorWindow]::WindowFromPoint($point)
 if ($hit -ne $widget -and ![MonitorWindow]::IsChild($widget,$hit)) { throw "Ring is covered at $($point.X),$($point.Y) by HWND $hit" }
 try {
-    if (![MonitorWindow]::SetCursorPos($point.X,$point.Y)) { throw 'Cannot move test pointer' }
-    Start-Sleep -Milliseconds 150
-    [MonitorWindow]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 100
-    [MonitorWindow]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+    [MonitorWindow]::Click($point)
     Start-Sleep -Milliseconds 500
 } finally { [void][MonitorWindow]::SetCursorPos($prior.X,$prior.Y) }
-Start-Sleep -Seconds 2
-$popup=[MonitorWindow]::Details($instance.Id)
+$deadline=(Get-Date).AddSeconds(10)
+do {
+    $popup=[MonitorWindow]::Details($instance.Id)
+    if ($popup -ne [IntPtr]::Zero) { break }
+    Start-Sleep -Milliseconds 100
+} while ((Get-Date) -lt $deadline)
+Start-Sleep -Milliseconds 400
 if ($popup -eq [IntPtr]::Zero -or ![MonitorWindow]::IsWindowVisible($popup)) { throw 'Details popup missing' }
 Save-Window $popup details

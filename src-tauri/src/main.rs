@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod input;
+mod locale;
 mod provider;
 use provider::{Codex, Provider, Usage};
 use serde::Serialize;
@@ -50,6 +51,13 @@ fn toggle_details(app: tauri::AppHandle, widget: tauri::WebviewWindow) -> tauri:
     details.set_focus()
 }
 #[tauri::command]
+fn dismiss_details(window: tauri::WebviewWindow) -> tauri::Result<()> {
+    if window.label() == "details" {
+        window.hide()?;
+    }
+    Ok(())
+}
+#[tauri::command]
 fn quit(app: tauri::AppHandle) {
     app.exit(0);
 }
@@ -59,9 +67,18 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_deskband11lib::init())
         .manage(Mutex::new(Snapshot::default()))
-        .invoke_handler(tauri::generate_handler![snapshot, toggle_details, quit])
+        .invoke_handler(tauri::generate_handler![
+            locale::display_language,
+            snapshot,
+            toggle_details,
+            dismiss_details,
+            quit
+        ])
         .on_window_event(|w, e| {
             if w.label() == "details" {
+                if matches!(e, tauri::WindowEvent::Focused(false)) {
+                    let _ = w.hide();
+                }
                 if let tauri::WindowEvent::CloseRequested { api, .. } = e {
                     api.prevent_close();
                     let _ = w.hide();

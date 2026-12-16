@@ -1,0 +1,46 @@
+{
+  "productName": "AI Usage Monitor",
+  "identifier": "local.aiusagemonitor.desktop",
+  "version": "0.1.0",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "npm run native && npm run dev",
+    "beforeBuildCommand": "npm run native && npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "details",
+        "title": "AI Usage Monitor",
+        "width": 376,
+        "height": 390,
+        "visible": false,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "deskband11lib.dll"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "installer.nsh"
+      }
+    }
+  }
+}

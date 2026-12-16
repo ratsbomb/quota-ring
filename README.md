@@ -2,6 +2,8 @@
 
 [한국어](README.ko.md) · [English](README.md) · [日本語](README.ja.md)
 
+**[Download the latest installer for Windows 11 x64](https://github.com/ratsbomb/quota-ring/releases/latest/download/Quota-Ring_x64-setup.exe)**
+
 Monitor your remaining Codex and Claude quotas from the Windows 11 taskbar. Each ring shows how much you have left. Click it to see when your quota resets.
 
 ## Screenshots
@@ -20,7 +22,7 @@ The interface follows the Windows display language. It supports Korean and Engli
 
 ## Install and connect
 
-Build the installer using the commands below, then run `Quota Ring_*_x64-setup.exe` in `src-tauri/target/release/bundle/nsis/`. The app launches at sign-in for the current user. You can disable it in Windows Startup apps. Click the ring again, click another window, or press Esc to close the panel. **Quit** exits the app.
+Download the installer using the link above, then run `Quota-Ring_x64-setup.exe` and follow the setup prompts. The app launches at sign-in for the current user. You can disable it in Windows Startup apps. Click the ring again, click another window, or press Esc to close the panel. **Quit** exits the app.
 
 - **Codex** — Sign in to your ChatGPT account with Codex on Windows. Quota Ring looks for the executable at `CODEX_CLI_PATH`, then for `codex.exe` on PATH, then in the current user’s Codex desktop package. Use an absolute executable path for an override.
 - **Claude** — Install Claude Code for Windows and run `claude auth login` in PowerShell with your subscription account. Quota Ring checks `CLAUDE_CLI_PATH`, the default user installation, PATH, and the per-user WinGet installation in that order.

@@ -2,6 +2,8 @@
 
 [한국어](README.ko.md) · [English](README.md) · [日本語](README.ja.md)
 
+**[Windows 11 x64 用の最新インストーラーをダウンロード](https://github.com/ratsbomb/quota-ring/releases/latest/download/Quota-Ring_x64-setup.exe)**
+
 Windows 11 のタスクバーで Codex と Claude の利用枠を確認できるローカルアプリです。リングの 94% は、利用枠の 94% が残っていることを表します。クリックするとリセット時刻と残り時間を確認できます。
 
 ## スクリーンショット
@@ -20,7 +22,7 @@ Claude のオレンジ色のリングは5時間枠の残量を示します。詳
 
 ## インストールと接続
 
-下記の手順でビルドし、`src-tauri/target/release/bundle/nsis/` の `Quota Ring_*_x64-setup.exe` を実行してください。インストールしたユーザーが Windows にサインインすると自動で起動します。自動起動は Windows の「スタートアップ アプリ」で無効にできます。リングをもう一度クリックするか、別のウィンドウをクリックするか、Esc キーを押すとパネルが閉じます。**Quit** でアプリを終了します。
+上のリンクからインストーラーをダウンロードし、`Quota-Ring_x64-setup.exe` を実行して画面の案内に従ってください。インストールしたユーザーが Windows にサインインすると自動で起動します。自動起動は Windows の「スタートアップ アプリ」で無効にできます。リングをもう一度クリックするか、別のウィンドウをクリックするか、Esc キーを押すとパネルが閉じます。**Quit** でアプリを終了します。
 
 - **Codex** — Windows 版 Codex で ChatGPT アカウントにログインしてください。実行ファイルは `CODEX_CLI_PATH`、PATH 上の `codex.exe`、現在のユーザーの Codex デスクトップパッケージの順に検索します。パスを指定する場合は絶対パスを使用してください。
 - **Claude** — Windows 版 Claude Code をインストールし、PowerShell で `claude auth login` を実行してサブスクリプションのアカウントにログインしてください。実行ファイルは `CLAUDE_CLI_PATH`、ユーザーの既定のインストール先、PATH、WinGet のユーザー別インストール先の順に検索します。

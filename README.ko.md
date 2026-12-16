@@ -2,6 +2,8 @@
 
 [한국어](README.ko.md) · [English](README.md) · [日本語](README.ja.md)
 
+**[Windows 11 x64용 최신 설치 파일 다운로드](https://github.com/ratsbomb/quota-ring/releases/latest/download/Quota-Ring_x64-setup.exe)**
+
 Windows 11 작업 표시줄에서 Codex의 주간 잔여율과 Claude의 5시간 잔여율을 확인하는 로컬 앱입니다. 링의 94%는 해당 한도의 94%가 남았다는 뜻입니다. 링을 클릭하면 한도 초기화 시각, 남은 시간이 표시됩니다. Codex 패널에는 최근 일별 토큰 기록 최대 7개, Claude 패널에는 5시간 한도가 위에, 주간 한도가 아래에 표시됩니다. Claude 링은 주황색으로 표시합니다. Codex 링은 사용률 70%에서 주황색, 90%에서 빨간색으로 바뀝니다.
 
 표시 중인 잔여율이 **20% 이하**이면 링 바깥에 경고 테두리가 나타납니다. Windows에서 애니메이션 효과를 줄이면 테두리가 정적으로 표시됩니다.
@@ -18,7 +20,7 @@ Windows 11 작업 표시줄에서 Codex의 주간 잔여율과 Claude의 5시간
 
 ## 실행 및 설치
 
-아래 개발·빌드 절차를 실행한 뒤 `src-tauri/target/release/bundle/nsis/`의 `Quota Ring_*_x64-setup.exe`를 실행하세요. 현재 사용자용으로 설치하면 Windows 로그인 시 앱이 실행됩니다. Windows 설정의 시작프로그램에서 비활성화할 수 있습니다. 링을 다시 클릭하거나 다른 창으로 이동하거나 Esc를 누르면 상세 패널이 닫히며, **종료**는 앱을 종료합니다.
+위 링크에서 설치 파일을 다운로드한 뒤 `Quota-Ring_x64-setup.exe`를 실행하고 화면 안내에 따라 설치하세요. 현재 사용자용으로 설치하면 Windows 로그인 시 앱이 실행됩니다. Windows 설정의 시작프로그램에서 비활성화할 수 있습니다. 링을 다시 클릭하거나 다른 창으로 이동하거나 Esc를 누르면 상세 패널이 닫히며, **종료**는 앱을 종료합니다.
 
 Windows Codex에서 ChatGPT 계정에 로그인되어 있어야 합니다. 실행 파일은 `CODEX_CLI_PATH`, PATH의 `codex.exe`, 현재 사용자의 Codex 데스크톱 패키지 순서로 찾습니다. 직접 경로를 지정할 경우 Windows용 CLI 실행 파일의 절대 경로를 사용하세요.
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, reactive, ref} from 'vue'
+import {onMounted, onUnmounted, reactive, ref} from 'vue'
 import {invoke} from '@tauri-apps/api/core'
 import {getVersion} from '@tauri-apps/api/app'
 import {messages} from './messages'
@@ -10,6 +10,37 @@ const emit = defineEmits<{back:[]; save:[service:Service, value:string]}>()
 const t = messages[props.locale]
 const draft = reactive({...props.colors})
 const installed = ref('')
+const startAtLogin = ref<boolean | null>(null)
+const savingStartup = ref(false)
+const startupError = ref(false)
+let readId = 0
+async function readStartup() {
+  if (savingStartup.value) return
+  const id = ++readId
+  try {
+    const enabled = await invoke<boolean>('start_at_login')
+    if (id === readId) { startAtLogin.value = enabled; startupError.value = false }
+  } catch {
+    if (id === readId) { startAtLogin.value = null; startupError.value = true }
+  }
+}
+async function changeStartup(event: Event) {
+  const checkbox = event.target as HTMLInputElement
+  const enabled = checkbox.checked
+  ++readId
+  savingStartup.value = true
+  try {
+    startAtLogin.value = await invoke<boolean>('set_start_at_login', {enabled})
+    startupError.value = false
+  } catch {
+    savingStartup.value = false
+    await readStartup()
+    startupError.value = true
+  } finally {
+    checkbox.checked = startAtLogin.value === true
+    savingStartup.value = false
+  }
+}
 const latest = ref('')
 const update = ref<'idle'|'checking'|'current'|'available'|'error'>('idle')
 const palette = ['#258574','#e17b39','#4285dc','#a368d5','#d05475']
@@ -28,12 +59,19 @@ async function check() {
     update.value = await invoke<boolean>('compare_release',{tag:latest.value}) ? 'available' : 'current'
   } catch { update.value = 'error' }
 }
-onMounted(async () => { installed.value = await getVersion() })
+onMounted(async () => {
+  window.addEventListener('focus', readStartup)
+  void readStartup()
+  installed.value = await getVersion()
+})
+onUnmounted(() => window.removeEventListener('focus', readStartup))
 </script>
 
 <template>
   <main class="settings">
     <header><strong>{{t.settings}}</strong><button @click="emit('back')">{{t.back}}</button></header>
+    <label class="startup"><input type="checkbox" :checked="startAtLogin===true" :disabled="startAtLogin===null || savingStartup" @change="changeStartup"> {{t.startAtLogin}}</label>
+    <p v-if="startupError" role="alert">{{t.startupError}}</p>
     <h2>{{t.colors}}</h2>
     <form v-for="id in providers" :key="id" @submit.prevent="select(id,draft[id])">
       <label :for="id">{{id === 'codex' ? 'Codex' : 'Claude'}}</label>
@@ -54,6 +92,7 @@ onMounted(async () => { installed.value = await getVersion() })
 .settings button,.settings input{font:inherit;font-size:12px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 7px}
 .settings form{margin:8px 0 12px}
 .settings label{font-weight:600;font-size:13px}
+.startup{display:flex;align-items:center;gap:6px;margin-top:12px}
 .controls{display:flex;align-items:center;gap:5px;margin-top:4px}
 .controls .swatch{height:21px;width:21px;padding:0;border-radius:50%}
 .swatch[aria-pressed=true]{outline:2px solid var(--fg);outline-offset:1px}

@@ -3,6 +3,7 @@ mod claude;
 mod input;
 mod locale;
 mod provider;
+mod startup;
 use provider::{Codex, Provider, Usage};
 use serde::Serialize;
 use std::{
@@ -262,6 +263,8 @@ fn main() {
             toggle_details,
             dismiss_details,
             compare_release,
+            startup::start_at_login,
+            startup::set_start_at_login,
             open_release,
             quit
         ])

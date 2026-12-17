@@ -26,7 +26,7 @@ Open **Settings** from any panel to customize each service’s ring color or res
 
 ## Install and connect
 
-Download the installer using the link above, then run `Quota-Ring_x64-setup.exe` and follow the setup prompts. The app launches at sign-in for the current user. You can disable it in Windows Startup apps. Click the ring again, click another window, or press Esc to close the panel. **Quit** exits the app.
+Download the installer using the link above, then run `Quota-Ring_x64-setup.exe` and follow the setup prompts. The app launches at sign-in for the current user. Toggle **Start at Windows sign-in** in the app settings to change this. Click the ring again, click another window, or press Esc to close the panel. **Quit** exits the app.
 
 - **Codex** — Sign in to your ChatGPT account with Codex on Windows. Quota Ring looks for the executable at `CODEX_CLI_PATH`, then for `codex.exe` on PATH, then in the current user’s Codex desktop package. Use an absolute executable path for an override.
 - **Claude** — Install Claude Code for Windows and run `claude auth login` in PowerShell with your subscription account. Quota Ring checks `CLAUDE_CLI_PATH`, the default user installation, PATH, and the per-user WinGet installation in that order.

@@ -1,15 +1,21 @@
 // Explorer hosts this window in a different process. Give pointer input a native
 // button owned by our UI thread while the webview paints the ring beneath it.
-use std::{cell::Cell, mem::size_of, ptr::null_mut};
+use std::{
+    cell::{Cell, RefCell},
+    mem::size_of,
+    ptr::null_mut,
+};
 use tauri::{Manager, WebviewWindow};
 use windows_sys::{
     core::w,
     Win32::{
-        Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
+        Foundation::{HWND, LPARAM, LRESULT, RECT, SYSTEMTIME, WPARAM},
         Graphics::Gdi::{
             GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
         },
-        System::{LibraryLoader::GetModuleHandleW, Registry::*},
+        System::{
+            LibraryLoader::GetModuleHandleW, Registry::*, Time::SystemTimeToTzSpecificLocalTime,
+        },
         UI::{
             Controls::*,
             HiDpi::GetDpiForWindow,
@@ -20,11 +26,98 @@ use windows_sys::{
     },
 };
 
+const TIP_TIMER: usize = 0x5152;
+
+fn local_reset(timestamp: i64) -> Option<SYSTEMTIME> {
+    let utc = time::OffsetDateTime::from_unix_timestamp(timestamp).ok()?;
+    let system = SYSTEMTIME {
+        wYear: utc.year().try_into().ok()?,
+        wMonth: utc.month() as u16,
+        wDay: utc.day().into(),
+        wHour: utc.hour().into(),
+        wMinute: utc.minute().into(),
+        wSecond: utc.second().into(),
+        ..Default::default()
+    };
+    let mut local = SYSTEMTIME::default();
+    // Convert at the reset instant so a daylight-saving transition is respected.
+    let ok = unsafe { SystemTimeToTzSpecificLocalTime(std::ptr::null(), &system, &mut local) };
+    (ok != 0).then_some(local)
+}
+
+fn claude_tip(reset: Option<i64>, now: i64, ko: bool) -> String {
+    let Some((timestamp, local)) = reset.and_then(|t| local_reset(t).map(|local| (t, local)))
+    else {
+        return if ko {
+            "Claude 5시간 한도 · 초기화 시간 미제공"
+        } else {
+            "Claude 5-hour quota · Reset time unavailable"
+        }
+        .into();
+    };
+    if timestamp <= now {
+        return if ko {
+            "Claude 5시간 한도 · 새 한도 확인 대기"
+        } else {
+            "Claude 5-hour quota · Waiting for quota reset"
+        }
+        .into();
+    }
+    let minutes = (timestamp - now + 59) / 60;
+    let (hours, mins) = (minutes / 60, minutes % 60);
+    let clock = format!("{:02}:{:02}", local.wHour, local.wMinute);
+    if ko {
+        let duration = match (hours, mins) {
+            (0, m) => format!("{m}분"),
+            (h, 0) => format!("{h}시간"),
+            (h, m) => format!("{h}시간 {m}분"),
+        };
+        format!(
+            "Claude 5시간 한도 · {duration} 남음\r\n{}월 {}일 {clock} 초기화",
+            local.wMonth, local.wDay
+        )
+    } else {
+        let duration = match (hours, mins) {
+            (0, m) => format!("{m}m"),
+            (h, 0) => format!("{h}h"),
+            (h, m) => format!("{h}h {m}m"),
+        };
+        format!(
+            "Claude 5-hour quota · {duration} left\r\nResets {:04}-{:02}-{:02} at {clock}",
+            local.wYear, local.wMonth, local.wDay
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn claude_countdown_rounds_up_and_uses_local_date() {
+        let reset = 1797483600;
+        let local = local_reset(reset).unwrap();
+        let tip = claude_tip(Some(reset), reset - 3601, true);
+        assert!(tip.contains("1시간 1분 남음"));
+        assert!(tip.ends_with(&format!(
+            "{}월 {}일 {:02}:{:02} 초기화",
+            local.wMonth, local.wDay, local.wHour, local.wMinute
+        )));
+        assert!(claude_tip(Some(reset), reset - 3600, false).contains("1h left"));
+        assert!(claude_tip(Some(reset), reset - 1, false).contains("1m left"));
+    }
+    #[test]
+    fn missing_or_expired_reset_does_not_show_a_countdown() {
+        assert!(claude_tip(None, 0, true).contains("미제공"));
+        assert!(claude_tip(Some(1797483600), 1797483600, false).contains("Waiting"));
+    }
+}
+
 struct Input {
     widget: WebviewWindow,
     button: HWND,
     hovered: Cell<bool>,
     tooltip: Cell<HWND>,
+    tip_text: RefCell<Vec<u16>>,
 }
 
 impl Input {
@@ -38,8 +131,48 @@ impl Input {
         }
     }
 
+    unsafe fn refresh_claude_tip(&self) {
+        let state = self.widget.state::<std::sync::Mutex<crate::Dashboard>>();
+        let Ok(dashboard) = state.lock() else { return };
+        let reset = dashboard
+            .claude
+            .usage
+            .as_ref()
+            .and_then(|usage| usage.short_window.as_ref())
+            .and_then(|window| window.resets_at);
+        drop(dashboard);
+        let text = claude_tip(
+            reset,
+            time::OffsetDateTime::now_utc().unix_timestamp(),
+            crate::locale::display_language() == "ko",
+        );
+        let mut wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
+        if *self.tip_text.borrow() == wide {
+            return;
+        }
+        let tool = TTTOOLINFOW {
+            lpszText: wide.as_mut_ptr(),
+            ..self.tool()
+        };
+        let tip = self.tooltip.get();
+        SendMessageW(tip, TTM_UPDATETIPTEXTW, 0, &tool as *const _ as LPARAM);
+        // Keep the UTF-16 allocation alive until the next update.
+        self.tip_text.replace(wide);
+        if IsWindowVisible(tip) != 0 {
+            position_tooltip(self, tip, GetParent(self.button));
+        }
+    }
+
     unsafe fn show_tip(&self, visible: bool) {
         if !self.tooltip.get().is_null() {
+            if self.widget.label().starts_with("widget-claude-") {
+                if visible {
+                    self.refresh_claude_tip();
+                    SetTimer(self.button, TIP_TIMER, 1000, None);
+                } else {
+                    KillTimer(self.button, TIP_TIMER);
+                }
+            }
             SendMessageW(
                 self.tooltip.get(),
                 TTM_TRACKACTIVATE,
@@ -110,6 +243,12 @@ unsafe extern "system" fn button_messages(
                     .eval("document.documentElement.classList.add('ring-hover')");
             }
             DefSubclassProc(hwnd, msg, wp, lp)
+        }
+        WM_TIMER if wp == TIP_TIMER => {
+            if input.hovered.get() && IsWindowVisible(input.tooltip.get()) != 0 {
+                input.refresh_claude_tip();
+            }
+            0
         }
         WM_MOUSELEAVE => {
             input.hovered.set(false);
@@ -253,20 +392,14 @@ pub fn attach(widget: &WebviewWindow) -> std::io::Result<()> {
             match (widget.label().starts_with("widget-claude-"), korean) {
                 (true, true) => (
                     w!("Claude 5시간 잔여량 · 상세 보기"),
-                    w!("안녕하세요, Claude예요!"),
+                    w!("Claude 5시간 한도"),
                 ),
                 (true, false) => (
                     w!("Claude five-hour quota · Show details"),
-                    w!("Hi, I'm Claude!"),
+                    w!("Claude 5-hour quota"),
                 ),
-                (false, true) => (
-                    w!("Codex 주간 잔여량 · 상세 보기"),
-                    w!("안녕하세요, Codex예요!"),
-                ),
-                (false, false) => (
-                    w!("Codex weekly quota · Show details"),
-                    w!("Hi, I'm Codex!"),
-                ),
+                (false, true) => (w!("Codex 잔여량 · 상세 보기"), w!("안녕하세요, Codex예요!")),
+                (false, false) => (w!("Codex quota · Show details"), w!("Hi, I'm Codex!")),
             }
         };
         let button = CreateWindowExW(
@@ -295,6 +428,7 @@ pub fn attach(widget: &WebviewWindow) -> std::io::Result<()> {
             button,
             hovered: Cell::new(false),
             tooltip: Cell::new(null_mut()),
+            tip_text: RefCell::default(),
         }));
         if SetWindowSubclass(parent, Some(messages), 1, data as usize) == 0 {
             drop(Box::from_raw(data));
@@ -320,6 +454,15 @@ pub fn attach(widget: &WebviewWindow) -> std::io::Result<()> {
         );
         if !tooltip.is_null() {
             SetWindowTheme(tooltip, w!(""), w!(""));
+            if widget.label().starts_with("widget-claude-") {
+                // A maximum width enables explicit line breaks in Win32 tooltips.
+                SendMessageW(
+                    tooltip,
+                    TTM_SETMAXTIPWIDTH,
+                    0,
+                    (360 * GetDpiForWindow(parent) / 96) as LPARAM,
+                );
+            }
             let tool = TTTOOLINFOW {
                 lpszText: tip.cast_mut(),
                 ..(*data).tool()

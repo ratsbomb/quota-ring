@@ -5,7 +5,23 @@ import {getVersion} from '@tauri-apps/api/app'
 import {messages} from './messages'
 import {providers, validColor, type Service} from './ringColors'
 
-const props = defineProps<{locale:'en'|'ko'; colors:Record<Service,string>}>()
+const choices = ['auto','windows','wsl'] as const
+type Source = typeof choices[number]
+const savingSource = ref(false)
+const sourceError = ref(false)
+async function changeSource(service:Service, source:Source) {
+  if (savingSource.value || props.sources[service] === source) return
+  savingSource.value = true
+  try {
+    await invoke('set_source', {service, source})
+    sourceError.value = false
+  } catch {
+    sourceError.value = true
+  } finally {
+    savingSource.value = false
+  }
+}
+const props = defineProps<{locale:'en'|'ko'; colors:Record<Service,string>; sources:Record<Service,Source>}>()
 const emit = defineEmits<{back:[]; save:[service:Service, value:string]}>()
 const t = messages[props.locale]
 const draft = reactive({...props.colors})
@@ -72,6 +88,14 @@ onUnmounted(() => window.removeEventListener('focus', readStartup))
     <header><strong>{{t.settings}}</strong><button @click="emit('back')">{{t.back}}</button></header>
     <label class="startup"><input type="checkbox" :checked="startAtLogin===true" :disabled="startAtLogin===null || savingStartup" @change="changeStartup"> {{t.startAtLogin}}</label>
     <p v-if="startupError" role="alert">{{t.startupError}}</p>
+    <h2>{{t.source}}</h2>
+    <div v-for="id in providers" :key="'source-'+id" class="source" role="group" :aria-label="id">
+      <strong>{{id==='codex'?'Codex':'Claude'}}</strong>
+      <button v-for="choice in choices" :key="choice" :aria-pressed="sources[id]===choice"
+        :disabled="savingSource" @click="changeSource(id,choice)">{{choice==='auto'?t.auto:choice==='wsl'?'WSL':'Windows'}}</button>
+    </div>
+    <small>{{t.autoHint}}</small>
+    <p v-if="sourceError" role="alert">{{t.sourceError}}</p>
     <h2>{{t.colors}}</h2>
     <form v-for="id in providers" :key="id" @submit.prevent="select(id,draft[id])">
       <label :for="id">{{id === 'codex' ? 'Codex' : 'Claude'}}</label>
@@ -90,6 +114,8 @@ onUnmounted(() => window.removeEventListener('focus', readStartup))
 
 <style scoped>
 .settings button,.settings input{font:inherit;font-size:12px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 7px}
+.source{display:grid;grid-template-columns:1fr 56px 82px 56px;align-items:center;gap:4px;margin:6px 0;font-size:13px}
+.source button[aria-pressed=true]{background:#16695d;color:white;border-color:#16695d;font-weight:600}
 .settings form{margin:8px 0 12px}
 .settings label{font-weight:600;font-size:13px}
 .startup{display:flex;align-items:center;gap:6px;margin-top:12px}

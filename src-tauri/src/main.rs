@@ -1,9 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod claude;
+mod cli;
 mod input;
 mod locale;
 mod provider;
 mod startup;
+use cli::Source;
 use provider::{Codex, Provider, Usage};
 use serde::Serialize;
 use std::{
@@ -17,12 +19,13 @@ use tauri_plugin_deskband11lib::{
 
 #[derive(Default, Clone, Serialize)]
 struct Snapshot {
+    source: Source,
     usage: Option<Usage>,
     updated: Option<u64>,
     error: Option<String>,
     signed_in: Option<bool>,
 }
-#[derive(Default, Clone, Copy, PartialEq, Serialize)]
+#[derive(Default, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Service {
     #[default]
@@ -93,7 +96,7 @@ fn update_ring(app: &tauri::AppHandle, service: Service, signed_in: bool) {
             return;
         }
         let (base, title) = match service {
-            Service::Codex => ("widget", "Codex weekly usage"),
+            Service::Codex => ("widget", "Codex quota usage"),
             Service::Claude => ("widget-claude", "Claude five-hour usage"),
             Service::Status => ("widget-status", "Quota Ring connection status"),
         };
@@ -120,24 +123,78 @@ fn update_ring(app: &tauri::AppHandle, service: Service, signed_in: bool) {
     });
 }
 
+#[derive(Default)]
+struct Refresh {
+    codex: tokio::sync::Notify,
+    claude: tokio::sync::Notify,
+}
+
+#[tauri::command]
+fn set_source(app: tauri::AppHandle, service: Service, source: Source) -> Result<(), String> {
+    let state = app.state::<Mutex<Dashboard>>();
+    let refresh = app.state::<Refresh>();
+    let mut dashboard = state.lock().unwrap();
+    let (slot, key, notify) = match service {
+        Service::Codex => (&mut dashboard.codex, "CodexSource", &refresh.codex),
+        Service::Claude => (&mut dashboard.claude, "ClaudeSource", &refresh.claude),
+        Service::Status => return Err("Invalid service".into()),
+    };
+    if slot.source != source {
+        source.save(key).map_err(|e| e.to_string())?;
+        // Clear all values from the previous account before starting a new read.
+        *slot = Snapshot {
+            source,
+            ..Default::default()
+        };
+        let _ = app.emit("usage-updated", dashboard.clone());
+        notify.notify_one();
+    }
+    Ok(())
+}
+
 async fn monitor(app: tauri::AppHandle, service: Service, provider: impl Provider) {
+    let refresh = app.state::<Refresh>();
+    let notify = match service {
+        Service::Codex => &refresh.codex,
+        Service::Claude => &refresh.claude,
+        Service::Status => unreachable!(),
+    };
     let mut interval = tokio::time::interval(Duration::from_secs(60));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
-        interval.tick().await;
-        let result = provider.read().await;
-        let signed_in = if result.is_ok() {
-            Some(true)
-        } else {
-            provider.signed_in().await
-        };
+        tokio::select! {
+            _ = interval.tick() => {},
+            _ = notify.notified() => interval.reset(),
+        }
         let state = app.state::<Mutex<Dashboard>>();
+        let source = {
+            let dashboard = state.lock().unwrap();
+            match service {
+                Service::Codex => dashboard.codex.source,
+                Service::Claude => dashboard.claude.source,
+                Service::Status => unreachable!(),
+            }
+        };
+        let (result, signed_in) = tokio::select! {
+            _ = notify.notified() => {
+                interval.reset_immediately();
+                continue;
+            }
+            response = async {
+                let result = provider.read(source).await;
+                let signed_in = if result.is_ok() { Some(true) } else { provider.signed_in(source).await };
+                (result, signed_in)
+            } => response,
+        };
         let mut dashboard = state.lock().unwrap();
         let s = match service {
             Service::Codex => &mut dashboard.codex,
             Service::Claude => &mut dashboard.claude,
-            Service::Status => unreachable!("Status has no provider"),
+            Service::Status => unreachable!(),
         };
+        if s.source != source {
+            continue;
+        }
         match result {
             Ok(usage) => {
                 s.usage = Some(usage);
@@ -149,7 +206,10 @@ async fn monitor(app: tauri::AppHandle, service: Service, provider: impl Provide
             }
             Err(error) => {
                 if signed_in == Some(false) {
-                    *s = Snapshot::default();
+                    *s = Snapshot {
+                        source,
+                        ..Default::default()
+                    };
                 }
                 s.error = Some(error);
             }
@@ -256,10 +316,22 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_deskband11lib::init())
-        .manage(Mutex::new(Dashboard::default()))
+        .manage(Refresh::default())
+        .manage(Mutex::new(Dashboard {
+            codex: Snapshot {
+                source: Source::load("CodexSource"),
+                ..Default::default()
+            },
+            claude: Snapshot {
+                source: Source::load("ClaudeSource"),
+                ..Default::default()
+            },
+            ..Default::default()
+        }))
         .invoke_handler(tauri::generate_handler![
             locale::display_language,
             snapshot,
+            set_source,
             toggle_details,
             dismiss_details,
             compare_release,

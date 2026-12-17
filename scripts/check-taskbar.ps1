@@ -86,7 +86,7 @@ public class MonitorWindow {
         IntPtr found=IntPtr.Zero;
         EnumChildWindows(FindWindow("Shell_TrayWnd",null), delegate(IntPtr h, IntPtr unused) {
             var title=new StringBuilder(128); GetWindowText(h,title,128);
-            if(title.ToString()==(provider=="Claude" ? "Claude five-hour usage" : "Codex weekly usage") && IsWindowVisible(h)) {found=h;return false;}
+            if(title.ToString()==(provider=="Claude" ? "Claude five-hour usage" : "Codex quota usage") && IsWindowVisible(h)) {found=h;return false;}
             return true;
         },IntPtr.Zero);
         return found;

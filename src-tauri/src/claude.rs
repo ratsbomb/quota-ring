@@ -1,4 +1,5 @@
 use crate::{
+    cli::{self, Source, HIDDEN},
     locale::text,
     provider::{Provider, QuotaWindow, Usage},
 };
@@ -13,8 +14,16 @@ use tokio::{
 
 pub struct Claude;
 
-fn command() -> Result<Command, String> {
-    let explicit = std::env::var_os("CLAUDE_CLI_PATH").map(PathBuf::from);
+fn command(source: Source) -> Result<Command, String> {
+    if source == Source::Wsl {
+        return cli::command(source, None, "claude");
+    }
+    if let Some(path) = std::env::var_os("CLAUDE_CLI_PATH").map(PathBuf::from) {
+        if !path.is_absolute() || !path.is_file() {
+            return Err(text("CLAUDE_CLI_PATH를 확인하세요.", "Check CLAUDE_CLI_PATH.").into());
+        }
+        return cli::command(source, Some(path), "claude");
+    }
     let native =
         std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join(".local/bin/claude.exe"));
     let path_cli = std::env::var_os("PATH").and_then(|paths| {
@@ -25,22 +34,11 @@ fn command() -> Result<Command, String> {
     // Explorer can still have its old PATH immediately after a WinGet install.
     let winget = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p)
         .join("Microsoft/WinGet/Packages/Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe/claude.exe"));
-    let path = explicit
-        .or_else(|| {
-            [native, path_cli, winget]
-                .into_iter()
-                .flatten()
-                .find(|p| p.is_file())
-        })
-        .filter(|p| p.is_absolute() && p.is_file())
-        .ok_or_else(|| {
-            text(
-                "Windows용 Claude Code를 설치하거나 CLAUDE_CLI_PATH를 확인하세요.",
-                "Install Claude Code for Windows or check CLAUDE_CLI_PATH.",
-            )
-            .to_string()
-        })?;
-    Ok(Command::new(path))
+    let path = [native, path_cli, winget]
+        .into_iter()
+        .flatten()
+        .find(|p| p.is_absolute() && p.is_file());
+    cli::command(source, path, "claude")
 }
 
 fn window(value: &Value) -> Option<QuotaWindow> {
@@ -59,12 +57,13 @@ fn usage(result: &Value) -> Result<Usage, String> {
         .filter(|_| result["rate_limits_available"] == true)
         .ok_or_else(|| {
             text(
-                "Windows에서 claude auth login으로 구독 계정에 로그인하세요.",
-                "Weekly quota unavailable. Sign in to a subscription with claude auth login on Windows.",
+                "claude auth login으로 구독 계정에 로그인하세요.",
+                "Weekly quota unavailable. Sign in to a subscription with claude auth login.",
             )
             .to_string()
         })?;
     Ok(Usage {
+        window_days: 7,
         percent: weekly.percent,
         resets_at: weekly.resets_at,
         daily: None,
@@ -79,8 +78,8 @@ async fn request(
     request: Value,
 ) -> Result<Value, String> {
     let error = text(
-        "Claude Code 연결을 확인하세요.",
-        "Check the Claude Code installation and sign-in.",
+        "Windows 또는 WSL의 Claude Code 설치와 로그인을 확인하세요.",
+        "Check Claude Code installation and sign-in on Windows or WSL.",
     );
     let msg = json!({"type":"control_request","request_id":id,"request":request});
     input
@@ -106,13 +105,13 @@ async fn request(
 }
 
 impl Provider for Claude {
-    async fn signed_in(&self) -> Option<bool> {
+    async fn signed_in(&self, source: Source) -> Option<bool> {
         let output = timeout(
             Duration::from_secs(10),
-            command()
+            command(source)
                 .ok()?
                 .args(["auth", "status", "--json"])
-                .creation_flags(0x08000000)
+                .creation_flags(HIDDEN)
                 .kill_on_drop(true)
                 .output(),
         )
@@ -121,11 +120,11 @@ impl Provider for Claude {
         .ok()?;
         serde_json::from_slice::<Value>(&output.stdout).ok()?["loggedIn"].as_bool()
     }
-    async fn read(&self) -> Result<Usage, String> {
+    async fn read(&self, source: Source) -> Result<Usage, String> {
         timeout(Duration::from_secs(40), async {
-            let mut cmd = command()?;
+            let mut cmd = command(source)?;
             let mut child = cmd
-                .creation_flags(0x08000000)
+                .creation_flags(HIDDEN)
                 .current_dir(std::env::temp_dir())
                 .args([
                     "-p",
@@ -148,8 +147,8 @@ impl Provider for Claude {
                 .spawn()
                 .map_err(|_| {
                     text(
-                        "Windows에서 Claude Code를 실행할 수 없습니다.",
-                        "Cannot start Claude Code on Windows.",
+                        "Claude Code를 실행할 수 없습니다.",
+                        "Cannot start Claude Code.",
                     )
                 })?;
             let mut input = child.stdin.take().unwrap();

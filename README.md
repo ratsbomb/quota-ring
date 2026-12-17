@@ -16,9 +16,9 @@ Monitor your remaining Codex and Claude quotas from the Windows 11 taskbar. Each
 
 ## Reading the rings
 
-A ring appears for each signed-in service. If neither service is connected after the initial check, click the single **?** ring to see each service’s status and its Windows sign-in command. If a refresh fails temporarily, its ring stays visible with the last available data. Hover over a ring to highlight its click area and see the service greeting above the taskbar.
+A ring appears for each signed-in service. If neither service is connected after the initial check, click the single **?** ring to see each service’s status and its sign-in command. If a refresh fails temporarily, its ring stays visible with the last available data. Hover over the Claude ring to see the time left until the five-hour quota resets and the local reset date and time.
 
-The Claude ring is orange and shows the five-hour quota. Its panel also shows the weekly limit. The Codex ring shows the weekly quota and turns orange at 70% used and red at 90% used. Its panel charts up to seven days of token usage. Both rings gain a warning outline at 20% remaining or below. The outline stays still when Windows reduces animations.
+The Claude ring is orange and shows the five-hour quota. Its panel also shows the weekly limit. The Codex ring shows the weekly quota (or the 30-day quota when no weekly limit is available) and turns orange at 70% used and red at 90% used. Its panel charts up to seven days of token usage. Both rings gain a warning outline at 20% remaining or below. The outline stays still when Windows reduces animations.
 
 The interface follows the Windows display language. It supports Korean and English, with English as the fallback.
 
@@ -31,11 +31,15 @@ Download the installer using the link above, then run `Quota-Ring_x64-setup.exe`
 - **Codex** — Sign in to your ChatGPT account with Codex on Windows. Quota Ring looks for the executable at `CODEX_CLI_PATH`, then for `codex.exe` on PATH, then in the current user’s Codex desktop package. Use an absolute executable path for an override.
 - **Claude** — Install Claude Code for Windows and run `claude auth login` in PowerShell with your subscription account. Quota Ring checks `CLAUDE_CLI_PATH`, the default user installation, PATH, and the per-user WinGet installation in that order.
 
+Open **Settings → Usage source** to choose **Auto**, **Windows**, or **WSL** separately for Codex and Claude. Changes apply immediately and persist across restarts. An explicit choice never switches to the other account.
+
+In **Auto** mode (the default), Quota Ring checks Windows first for each service. If the CLI is missing, it uses the default user of the default WSL distribution. Sign in there with `codex login` or `claude auth login`. The search includes `~/.local/bin`, `~/.npm-global/bin`, and `~/.local/share/mise/shims` in addition to the default WSL PATH. An explicit Windows path, a signed-out Windows CLI, or a failed refresh prevents switching to WSL.
+
 ## Data and refresh
 
-Every 60 seconds, the Rust backend connects to the Windows Codex App Server over stdio. It reads the 10,080-minute window from the Codex bucket in `account/rateLimits/read` and daily token totals from `account/usage/read`. After a failed refresh, it keeps the last successful values and timestamp and retries on the next cycle.
+Every 60 seconds, the Rust backend connects to the Codex App Server over stdio. It reads the 10,080-minute window (falling back to 43,200 minutes) from the Codex bucket in `account/rateLimits/read` and daily token totals from `account/usage/read`. After a failed refresh, it keeps the last successful values and timestamp and retries on the next cycle.
 
-Claude refreshes independently every 60 seconds using the experimental Claude Code stream-json control request `get_usage`, tested with Claude Code 2.1.347. It reads `five_hour` and `seven_day` without sending a model prompt or saving a session. Each Windows CLI handles its own authentication. Quota Ring keeps usage in memory.
+Claude refreshes independently every 60 seconds using the experimental Claude Code stream-json control request `get_usage`, tested with Claude Code 2.1.347. It reads `five_hour` and `seven_day` without sending a model prompt or saving a session. Each CLI handles its own authentication. Quota Ring keeps usage in memory.
 
 The provider interface and Codex implementation are in `src-tauri/src/provider.rs`, and the Claude implementation is in `src-tauri/src/claude.rs`. TaskbarWindowController restores the widgets when Explorer recreates the taskbar.
 
@@ -59,7 +63,7 @@ cargo test --release --manifest-path src-tauri/Cargo.toml reads_windows_account 
 npm run tauri -- build
 ```
 
-Development and release builds run `npm run native` automatically to copy the Deskband11Lib DLL pinned by Cargo.lock. The `reads_windows_account` integration test requires a signed-in Windows Codex account.
+Development and release builds run `npm run native` automatically to copy the Deskband11Lib DLL pinned by Cargo.lock. The `reads_windows_account` integration test requires a signed-in Codex account.
 
 [Codex App Server](https://developers.openai.com/codex/app-server/) · [Deskband11Lib](https://github.com/airtaxi/Deskband11Lib)
 

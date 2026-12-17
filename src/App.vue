@@ -14,12 +14,12 @@ const {locale} = defineProps<{locale:'ko'|'en'}>()
 const t = messages[locale]
 
 interface Day { startDate:string; tokens:number }
-interface Snapshot {signed_in:boolean|null;usage:{percent:number;resetsAt:number|null;daily:Day[]|null;shortWindow:{percent:number;resetsAt:number|null}|null}|null; updated:number|null;error:string|null}
+interface Snapshot {source:"auto"|"windows"|"wsl";signed_in:boolean|null;usage:{windowDays:number;percent:number;resetsAt:number|null;daily:Day[]|null;shortWindow:{percent:number;resetsAt:number|null}|null}|null; updated:number|null;error:string|null}
 
 interface Dashboard {codex:Snapshot;claude:Snapshot;selected:Service|'status'}
 const label=getCurrentWindow().label
 const widget=label.startsWith('widget-')
-const empty:Snapshot={signed_in:null,usage:null,updated:null,error:null}
+const empty:Snapshot={source:"auto",signed_in:null,usage:null,updated:null,error:null}
 const dashboard=ref<Dashboard>({codex:empty,claude:empty,selected:'codex'})
 const statusPanel=computed(()=>widget ? label.startsWith('widget-status-') : dashboard.value.selected==='status')
 
@@ -34,7 +34,7 @@ const primary=computed(()=>service.value==='claude'?state.value.usage?.shortWind
 const primaryLeft=computed(()=>quotaLeft(primary.value?.percent))
 const days=computed(()=>(state.value.usage?.daily??[]).slice().sort((a,b)=>a.startDate.localeCompare(b.startDate)).slice(-7))
 const peak=computed(()=>Math.max(1,...days.value.map(d=>d.tokens)))
-const tip=computed(()=>state.value.error??(primaryLeft.value==null?(state.value.usage?t.unavailableQuota:t.connecting(name.value)):t.tip(primaryLeft.value,name.value)))
+const tip=computed(()=>state.value.error??(primaryLeft.value==null?(state.value.usage?t.unavailableQuota:t.connecting(name.value)):t.tip(primaryLeft.value,name.value,state.value.usage?.windowDays)))
 let unsubscribe:UnlistenFn|undefined
 let clock:ReturnType<typeof setInterval>
 function resetSettings() { if(document.hidden) settingsOpen.value=false }
@@ -54,11 +54,11 @@ onUnmounted(()=>{clearInterval(clock);unsubscribe?.();window.removeEventListener
   <button v-else-if="widget" class="widget" :class="{stale:state.error, 'low-quota':isLowQuota(primaryLeft)}" :aria-label="tip" @click="invoke('toggle_details')">
     <span class="ring" :style="{'--arc':(primaryLeft??0)+'%','--ink':accent}"><b>{{primaryLeft==null?'–':primaryLeft+'%'}}</b></span>
   </button>
-  <Settings v-else-if="settingsOpen" :locale="locale" :colors="colors" @back="settingsOpen=false" @save="save"/>
+  <Settings v-else-if="settingsOpen" :locale="locale" :colors="colors" :sources="{codex:dashboard.codex.source,claude:dashboard.claude.source}" @back="settingsOpen=false" @save="save"/>
   <main v-else :aria-label="statusPanel ? t.status : name">
     <header class="panel-header">
-      <div><strong>{{statusPanel ? t.status : name}}</strong>
-        <small v-if="!statusPanel">{{service === 'claude' ? t.fiveHour : t.quota}}</small>
+      <div><strong>{{statusPanel ? t.status : name}}</strong><small class="source-name" v-if="!statusPanel && state.source!=='auto'"> · {{state.source==='wsl'?'WSL':'Windows'}}</small>
+        <small v-if="!statusPanel">{{service === 'claude' ? t.fiveHour : state.usage?.windowDays===30 ? t.thirtyDays : t.quota}}</small>
       </div>
       <div class="panel-actions">
         <button type="button" :title="t.settings" :aria-label="t.settings" @click="settingsOpen=true"><span aria-hidden="true">&#xE713;</span></button>
@@ -104,6 +104,7 @@ onUnmounted(()=>{clearInterval(clock);unsubscribe?.();window.removeEventListener
 main{margin:8px;padding:18px 20px;height:calc(100vh - 16px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 7px #0003}header,footer{display:flex;align-items:center;justify-content:space-between}header strong{font-size:20px}header span,small,footer{color:var(--sub)}.value{font-size:46px;font-weight:650;line-height:1.3}.used{font-size:13px;font-weight:500;color:var(--sub)}.value small{font-size:22px;margin-left:3px}.track{height:5px;background:var(--line);border-radius:4px;overflow:hidden}.weekly-track{margin-top:6px}.track i,.chart i{display:block;height:100%}p{font-size:14px;line-height:1.55;margin:12px 0}h2{font-size:15px;margin:16px 0 8px}.chart{display:flex;gap:5px;height:90px}.chart div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}.chart i{background:var(--bar);width:65%;border-radius:3px 3px 0 0}.chart small{font-size:10px}footer{border-top:1px solid var(--line);padding-top:10px;margin-top:14px;font-size:11px;gap:8px}
 .panel-header { align-items: flex-start; gap: 8px }
 .panel-header small { display: block }
+.panel-header .source-name { display: inline }
 .panel-actions { display: flex; gap: 2px; flex-shrink: 0 }
 .panel-actions button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; background: transparent; border: 0; border-radius: 5px }
 .panel-actions span { font: 16px "Segoe Fluent Icons", "Segoe MDL2 Assets"; color: var(--fg) }

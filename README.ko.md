@@ -20,7 +20,7 @@ Windows 11 작업 표시줄에서 Codex의 주간 잔여율(주간 한도가 없
 | --- | --- |
 | <img src="docs/screenshots/claude-details.png" width="350" alt="Claude 5시간·주간 잔여율"> | <img src="docs/screenshots/codex-details.png" width="350" alt="Codex 주간 잔여율과 일별 토큰 사용량"> |
 
-각 팝업의 **설정**에서 서비스별 링 색상을 변경하거나 기본값으로 되돌릴 수 있습니다. **업데이트 확인**을 누르면 설치된 버전과 GitHub 최신 릴리스를 비교합니다.
+각 팝업의 **설정**에서 서비스별 링 색상을 변경하거나 기본값으로 되돌릴 수 있습니다. **업데이트 확인**을 누르면 설치된 버전과 GitHub 최신 릴리스를 비교합니다. 새 버전이 있으면 **설치 후 다시 시작**을 선택하세요. GitHub에 등록된 파일 크기와 SHA-256이 일치하면 Windows x64 설치 파일을 실행합니다.
 
 ## 실행 및 설치
 

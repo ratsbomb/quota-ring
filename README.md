@@ -22,7 +22,7 @@ The Claude ring is orange and shows the five-hour quota. Its panel also shows th
 
 The interface follows the Windows display language. It supports Korean and English, with English as the fallback.
 
-Open **Settings** from any panel to customize each service’s ring color or restore its default. **Check for updates** compares the installed version with the latest GitHub release.
+Open **Settings** from any panel to customize each service’s ring color or restore its default. **Check for updates** compares the installed version with the latest GitHub release. Choose **Install and restart** to download the Windows x64 installer. Quota Ring checks its size and SHA-256 digest against GitHub before launching the installer.
 
 ## Install and connect
 

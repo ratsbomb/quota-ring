@@ -1,5 +1,11 @@
+<script lang="ts">
+// Keep the download visible if the taskbar popup is dismissed and reopened.
+const latest = ref("")
+const update = ref<"idle"|"checking"|"current"|"available"|"error"|"installing"|"failed">("idle")
+</script>
+
 <script setup lang="ts">
-import {onMounted, onUnmounted, reactive, ref} from 'vue'
+import {computed, nextTick, onMounted, onUnmounted, reactive, ref} from 'vue'
 import {invoke} from '@tauri-apps/api/core'
 import {getVersion} from '@tauri-apps/api/app'
 import {messages} from './messages'
@@ -57,8 +63,6 @@ async function changeStartup(event: Event) {
     savingStartup.value = false
   }
 }
-const latest = ref('')
-const update = ref<'idle'|'checking'|'current'|'available'|'error'>('idle')
 const palette = ['#258574','#e17b39','#4285dc','#a368d5','#d05475']
 function select(service:Service, value:string) {
   draft[service] = value
@@ -67,13 +71,30 @@ function select(service:Service, value:string) {
 async function check() {
   update.value = 'checking'
   try {
-    const response = await fetch('https://api.github.com/repos/ratsbomb/quota-ring/releases/latest',
-      {cache:'no-store', signal:AbortSignal.timeout(12000)})
-    if (!response.ok) throw Error()
-    const release = await response.json()
-    latest.value = release.tag_name
-    update.value = await invoke<boolean>('compare_release',{tag:latest.value}) ? 'available' : 'current'
+    latest.value = await invoke<string|null>('check_update') ?? ''
+    update.value = latest.value ? 'available' : 'current'
   } catch { update.value = 'error' }
+  await reveal()
+}
+const status = ref<HTMLElement>()
+async function reveal() {
+  await nextTick()
+  status.value?.scrollIntoView({block:'nearest'})
+}
+const busy = computed(() => update.value==='checking' || update.value==='installing')
+const message = computed(() => ({
+  idle:'', checking:'', current:t.current, available:t.available+' '+latest.value,
+  error:t.updateError, installing:t.installing, failed:t.installError
+})[update.value])
+async function install() {
+  if (busy.value) return
+  update.value = 'installing'
+  try {
+    await invoke('install_update',{tag:latest.value})
+  } catch {
+    update.value = 'failed'
+    await reveal()
+  }
 }
 onMounted(async () => {
   window.addEventListener('focus', readStartup)
@@ -106,14 +127,18 @@ onUnmounted(() => window.removeEventListener('focus', readStartup))
       <div class="controls"><input :id="id" v-model.trim="draft[id]" placeholder="#RRGGBB" pattern="#[0-9a-fA-F]{6}" maxlength="7" required><button :disabled="!validColor(draft[id])">{{t.apply}}</button></div>
     </form>
     <h2>{{t.updates}} <small>v{{installed}}</small></h2>
-    <button :disabled="update==='checking'" @click="check">{{update==='checking'?t.checking:t.checkUpdate}}</button>
-    <p role="status" aria-live="polite">{{update==='error'?t.updateError:update==='current'?t.current:update==='available'?t.available+' '+latest:''}}</p>
-    <button v-if="update==='available'" @click="invoke('open_release')">{{t.viewRelease}}</button>
+    <div ref="status">
+      <button :disabled="busy" @click="check">{{update==='checking'?t.checking:t.checkUpdate}}</button>
+      <button v-if="update==='available'||update==='failed'" class="install" @click="install">{{t.install}}</button>
+      <p role="status" aria-live="polite">{{message}}</p>
+      <button v-if="update==='available'||update==='failed'||update==='error'" @click="invoke('open_release')">{{t.viewRelease}}</button>
+    </div>
   </main>
 </template>
 
 <style scoped>
 .settings button,.settings input{font:inherit;font-size:12px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:3px 7px}
+.settings .install{margin-left:6px;background:#16695d;color:white;border-color:#16695d;font-weight:600}
 .source{display:grid;grid-template-columns:1fr 56px 82px 56px;align-items:center;gap:4px;margin:6px 0;font-size:13px}
 .source button[aria-pressed=true]{background:#16695d;color:white;border-color:#16695d;font-weight:600}
 .settings form{margin:8px 0 12px}

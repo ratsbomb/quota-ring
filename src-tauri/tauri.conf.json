@@ -1,7 +1,7 @@
 {
   "productName": "Quota Ring",
   "identifier": "local.aiusagemonitor.desktop",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:1420",
@@ -25,7 +25,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost https://api.github.com"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {

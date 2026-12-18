@@ -5,6 +5,7 @@ mod input;
 mod locale;
 mod provider;
 mod startup;
+mod updater;
 use cli::Source;
 use provider::{Codex, Provider, Usage};
 use serde::Serialize;
@@ -293,17 +294,6 @@ fn quit(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn compare_release(app: tauri::AppHandle, tag: String) -> Result<bool, String> {
-    let installed = &app.package_info().version;
-    let latest = tag
-        .strip_prefix('v')
-        .unwrap_or(&tag)
-        .parse()
-        .map_err(|_| "Invalid release version")?;
-    Ok(installed < &latest)
-}
-
-#[tauri::command]
 fn open_release() -> Result<(), String> {
     std::process::Command::new("explorer.exe")
         .arg("https://github.com/ratsbomb/quota-ring/releases/latest")
@@ -316,6 +306,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|_, _, _| {}))
         .plugin(tauri_plugin_deskband11lib::init())
+        .manage(updater::Updates::default())
         .manage(Refresh::default())
         .manage(Mutex::new(Dashboard {
             codex: Snapshot {
@@ -334,7 +325,8 @@ fn main() {
             set_source,
             toggle_details,
             dismiss_details,
-            compare_release,
+            updater::check_update,
+            updater::install_update,
             startup::start_at_login,
             startup::set_start_at_login,
             open_release,

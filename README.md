@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [English](README.md) · [日本語](README.ja.md)
 
-**[Download the latest installer for Windows 11 x64](https://github.com/ratsbomb/quota-ring/releases/latest/download/Quota-Ring_x64-setup.exe)**
+**[Download the latest installer for Windows 11 x64](https://github.com/xinu-labs/quota-ring/releases/latest/download/Quota-Ring_x64-setup.exe)**
 
 Monitor your remaining Codex and Claude quotas from the Windows 11 taskbar. Each ring shows how much you have left. Click it to see when your quota resets.
 
@@ -10,15 +10,15 @@ Monitor your remaining Codex and Claude quotas from the Windows 11 taskbar. Each
 
 <img src="docs/screenshots/claude-ring.png" width="54" alt="Claude taskbar ring showing 98% remaining">
 
-| Claude five-hour and weekly quotas | Codex weekly quota and daily token usage |
+| Claude five-hour and weekly quotas | Codex panel (previous version) |
 | --- | --- |
-| <img src="docs/screenshots/claude-details.png" width="350" alt="Claude five-hour and weekly quotas"> | <img src="docs/screenshots/codex-details.png" width="350" alt="Codex weekly quota and daily token usage"> |
+| <img src="docs/screenshots/claude-details.png" width="350" alt="Claude five-hour and weekly quotas"> | <img src="docs/screenshots/codex-details.png" width="350" alt="Codex panel (previous version)"> |
 
 ## Reading the rings
 
 A ring appears for each signed-in service. If neither service is connected after the initial check, click the single **?** ring to see each service’s status and its sign-in command. If a refresh fails temporarily, its ring stays visible with the last available data. Hover over the Claude ring to see the time left until the five-hour quota resets and the local reset date and time.
 
-The Claude ring is orange and shows the five-hour quota. Its panel also shows the weekly limit. The Codex ring shows the weekly quota (or the 30-day quota when no weekly limit is available) and turns orange at 70% used and red at 90% used. Its panel charts up to seven days of token usage. Both rings gain a warning outline at 20% remaining or below. The outline stays still when Windows reduces animations.
+The Claude ring is orange and shows the five-hour quota. Its panel also shows the weekly limit. The Codex ring shows the weekly quota (or the 30-day quota when no weekly limit is available) and turns orange at 70% used and red at 90% used. The Codex panel shows the scheduled reset and a countdown. **Usage limit resets** lists the available reset count, titles and local expiration times when provided. Viewing this information never spends a reset. Both rings gain a warning outline at 20% remaining or below. The outline stays still when Windows reduces animations.
 
 The interface follows the Windows display language. It supports Korean and English, with English as the fallback.
 
@@ -37,7 +37,7 @@ In **Auto** mode (the default), Quota Ring checks Windows first for each service
 
 ## Data and refresh
 
-Every 60 seconds, the Rust backend connects to the Codex App Server over stdio. It reads the 10,080-minute window (falling back to 43,200 minutes) from the Codex bucket in `account/rateLimits/read` and daily token totals from `account/usage/read`. After a failed refresh, it keeps the last successful values and timestamp and retries on the next cycle.
+Every 60 seconds, the Rust backend connects to the Codex App Server over stdio. It reads the 10,080-minute window (falling back to 43,200 minutes) from the Codex bucket in `account/rateLimits/read` and reads `rateLimitResetCredits` from the same response. After a failed refresh, it keeps the last successful values and timestamp and retries on the next cycle.
 
 Claude refreshes independently every 60 seconds using the experimental Claude Code stream-json control request `get_usage`, tested with Claude Code 2.1.347. It reads `five_hour` and `seven_day` without sending a model prompt or saving a session. Each CLI handles its own authentication. Quota Ring keeps usage in memory.
 

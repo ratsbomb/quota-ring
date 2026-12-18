@@ -66,7 +66,7 @@ fn usage(result: &Value) -> Result<Usage, String> {
         window_days: 7,
         percent: weekly.percent,
         resets_at: weekly.resets_at,
-        daily: None,
+        reset_credits: None,
         short_window: window(&result["rate_limits"]["five_hour"]),
     })
 }

@@ -2,9 +2,9 @@
 
 [한국어](README.ko.md) · [English](README.md) · [日本語](README.ja.md)
 
-**[Windows 11 x64용 최신 설치 파일 다운로드](https://github.com/ratsbomb/quota-ring/releases/latest/download/Quota-Ring_x64-setup.exe)**
+**[Windows 11 x64용 최신 설치 파일 다운로드](https://github.com/xinu-labs/quota-ring/releases/latest/download/Quota-Ring_x64-setup.exe)**
 
-Windows 11 작업 표시줄에서 Codex의 주간 잔여율(주간 한도가 없으면 30일 잔여율)과 Claude의 5시간 잔여율을 확인하는 로컬 앱입니다. 링의 94%는 해당 한도의 94%가 남았다는 뜻입니다. 링을 클릭하면 한도 초기화 시각, 남은 시간이 표시됩니다. Codex 패널에는 최근 일별 토큰 기록 최대 7개, Claude 패널에는 5시간 한도가 위에, 주간 한도가 아래에 표시됩니다. Claude 링은 주황색으로 표시합니다. Codex 링은 사용률 70%에서 주황색, 90%에서 빨간색으로 바뀝니다.
+Windows 11 작업 표시줄에서 Codex의 주간 잔여율(주간 한도가 없으면 30일 잔여율)과 Claude의 5시간 잔여율을 확인하는 로컬 앱입니다. 링의 94%는 해당 한도의 94%가 남았다는 뜻입니다. 링을 클릭하면 한도 초기화 시각, 남은 시간이 표시됩니다. Codex 패널의 **한도 복원권**에서 사용 가능한 개수와 종류, 만료 시각을 확인할 수 있습니다. 조회만 하므로 복원권이 소모되지 않습니다. Claude 패널에는 5시간 한도가 위에, 주간 한도가 아래에 표시됩니다. Claude 링은 주황색으로 표시합니다. Codex 링은 사용률 70%에서 주황색, 90%에서 빨간색으로 바뀝니다.
 
 표시 중인 잔여율이 **20% 이하**이면 링 바깥에 경고 테두리가 나타납니다. Windows에서 애니메이션 효과를 줄이면 테두리가 정적으로 표시됩니다.
 
@@ -16,9 +16,9 @@ Windows 11 작업 표시줄에서 Codex의 주간 잔여율(주간 한도가 없
 
 <img src="docs/screenshots/claude-ring.png" width="54" alt="잔여율 98%를 표시하는 Claude 작업 표시줄 링">
 
-| Claude 5시간·주간 잔여율 | Codex 주간 잔여율과 일별 토큰 사용량 |
+| Claude 5시간·주간 잔여율 | Codex 패널(이전 버전) |
 | --- | --- |
-| <img src="docs/screenshots/claude-details.png" width="350" alt="Claude 5시간·주간 잔여율"> | <img src="docs/screenshots/codex-details.png" width="350" alt="Codex 주간 잔여율과 일별 토큰 사용량"> |
+| <img src="docs/screenshots/claude-details.png" width="350" alt="Claude 5시간·주간 잔여율"> | <img src="docs/screenshots/codex-details.png" width="350" alt="Codex 패널(이전 버전)"> |
 
 각 팝업의 **설정**에서 서비스별 링 색상을 변경하거나 기본값으로 되돌릴 수 있습니다. **업데이트 확인**을 누르면 설치된 버전과 GitHub 최신 릴리스를 비교합니다. 새 버전이 있으면 **설치 후 다시 시작**을 선택하세요. GitHub에 등록된 파일 크기와 SHA-256이 일치하면 Windows x64 설치 파일을 실행합니다.
 
@@ -36,7 +36,7 @@ Windows용 Claude Code가 있다면 PowerShell에서 `claude auth login`으로 �
 
 ## 데이터와 갱신
 
-Rust 백엔드는 매 60초마다 Codex App Server에 stdio로 연결합니다. 초기화 후 `account/rateLimits/read`의 Codex 버킷에서 주간 한도(10,080분)를 우선 선택하고 주간 한도가 없으면 30일 한도(43,200분)를 표시합니다. `account/usage/read`의 일별 토큰 집계를 표시합니다. 조회 실패 시 마지막 성공 시각과 값을 유지하고 다음 주기에 재시도합니다. 계정 인증은 Codex가 처리하며 앱은 사용량을 메모리에 보관합니다.
+Rust 백엔드는 매 60초마다 Codex App Server에 stdio로 연결합니다. 초기화 후 `account/rateLimits/read`의 Codex 버킷에서 주간 한도(10,080분)를 우선 선택하고 주간 한도가 없으면 30일 한도(43,200분)를 표시합니다. 같은 응답의 `rateLimitResetCredits`에서 한도 복원권 정보를 읽습니다. 조회 실패 시 마지막 성공 시각과 값을 유지하고 다음 주기에 재시도합니다. 계정 인증은 Codex가 처리하며 앱은 사용량을 메모리에 보관합니다.
 
 Claude Provider는 독립적인 60초 주기로 Claude Code의 stream-json 제어 요청 `get_usage`를 호출합니다. 이 인터페이스는 Anthropic SDK에서 실험적으로 제공하며 Claude Code 2.1.347에서 검증했습니다. `seven_day`와 `five_hour` 한도를 읽고 모델 프롬프트 전송과 세션 저장을 생략합니다. 로그인은 해당 CLI가 처리합니다.
 

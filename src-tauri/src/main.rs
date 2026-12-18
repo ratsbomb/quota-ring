@@ -296,7 +296,7 @@ fn quit(app: tauri::AppHandle) {
 #[tauri::command]
 fn open_release() -> Result<(), String> {
     std::process::Command::new("explorer.exe")
-        .arg("https://github.com/ratsbomb/quota-ring/releases/latest")
+        .arg("https://github.com/xinu-labs/quota-ring/releases/latest")
         .spawn()
         .map(|_| ())
         .map_err(|e| e.to_string())

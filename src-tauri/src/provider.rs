@@ -11,21 +11,14 @@ use tokio::{
     time::timeout,
 };
 
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Day {
-    start_date: String,
-    tokens: u64,
-}
-
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Usage {
+    pub reset_credits: Option<ResetCredits>,
     pub window_days: u32,
     pub short_window: Option<QuotaWindow>,
     pub percent: f64,
     pub resets_at: Option<i64>,
-    pub daily: Option<Vec<Day>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -33,6 +26,38 @@ pub struct Usage {
 pub struct QuotaWindow {
     pub percent: f64,
     pub resets_at: Option<i64>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResetCredits {
+    available_count: u64,
+    credits: Vec<ResetCredit>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResetCredit {
+    reset_type: String,
+    title: Option<String>,
+    expires_at: Option<i64>,
+}
+
+fn reset_credits(summary: &Value) -> Option<ResetCredits> {
+    // The server may return a count without details or cap the list.
+    let available_count = summary["availableCount"].as_u64()?;
+    let credits = summary["credits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["status"] == "available" && row.get("expiresAt").is_some())
+        .filter_map(|row| serde_json::from_value::<ResetCredit>(row.clone()).ok())
+        .take(available_count as usize)
+        .collect();
+    Some(ResetCredits {
+        available_count,
+        credits,
+    })
 }
 
 pub trait Provider {
@@ -109,20 +134,35 @@ impl Rpc {
         .into())
     }
 }
-fn codex_quota(result: &Value) -> Result<(f64, Option<i64>, u32), String> {
+fn codex_quota(result: &Value) -> Result<Usage, String> {
     let bucket = result
         .pointer("/rateLimitsByLimitId/codex")
         .unwrap_or(&result["rateLimits"]);
-    for days in [7, 30] {
-        for window in [&bucket["primary"], &bucket["secondary"]] {
-            if window["windowDurationMins"].as_u64() == Some(u64::from(days) * 1440) {
-                if let Some(percent) = window["usedPercent"]
-                    .as_f64()
-                    .filter(|p| (0.0..=100.0).contains(p))
-                {
-                    return Ok((percent, window["resetsAt"].as_i64(), days));
+    let find_window = |minutes: u64| {
+        [&bucket["primary"], &bucket["secondary"]]
+            .into_iter()
+            .find_map(|window| {
+                if window["windowDurationMins"].as_u64() != Some(minutes) {
+                    return None;
                 }
-            }
+                let percent = window["usedPercent"]
+                    .as_f64()
+                    .filter(|p| (0.0..=100.0).contains(p))?;
+                Some(QuotaWindow {
+                    percent,
+                    resets_at: window["resetsAt"].as_i64().filter(|&t| t > 0),
+                })
+            })
+    };
+    for window_days in [7, 30] {
+        if let Some(window) = find_window(u64::from(window_days) * 1440) {
+            return Ok(Usage {
+                reset_credits: reset_credits(&result["rateLimitResetCredits"]),
+                window_days,
+                percent: window.percent,
+                resets_at: window.resets_at,
+                short_window: find_window(300),
+            });
         }
     }
     Err(text(
@@ -166,10 +206,7 @@ impl Provider for Codex {
             let mut rpc = Rpc { input: child.stdin.take().unwrap(), output: BufReader::new(child.stdout.take().unwrap()).lines() };
             rpc.request(1,"initialize",json!({"clientInfo":{"name":"quota_ring","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}})).await?;
             rpc.send(json!({"method":"initialized"})).await?;
-            let (percent,resets_at,window_days) = codex_quota(&rpc.request(2,"account/rateLimits/read",Value::Null).await?)?;
-            let daily = timeout(Duration::from_secs(8), rpc.request(3,"account/usage/read",Value::Null)).await.ok().and_then(Result::ok)
-                .and_then(|v| serde_json::from_value::<Vec<Day>>(v["dailyUsageBuckets"].clone()).ok());
-            Ok(Usage { window_days, percent, resets_at, daily, short_window: None })
+            codex_quota(&rpc.request(2,"account/rateLimits/read",Value::Null).await?)
         }).await.map_err(|_| text("Codex 응답 시간이 초과되었습니다.", "Codex timed out."))?
     }
 }
@@ -178,27 +215,71 @@ impl Provider for Codex {
 mod tests {
     use super::*;
     #[test]
-    fn selects_weekly_codex_bucket() {
-        let v = json!({"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":99,"windowDurationMins":300},"secondary":{"usedPercent":7,"windowDurationMins":10080,"resetsAt":123}}}});
-        assert_eq!(codex_quota(&v).unwrap(), (7.0, Some(123), 7));
+    fn separates_reset_times_in_either_order() {
+        let short = json!({"usedPercent":99,"windowDurationMins":300,"resetsAt":456});
+        for (minutes, days) in [(10080, 7), (43200, 30)] {
+            let long = json!({"usedPercent":7,"windowDurationMins":minutes,"resetsAt":123});
+            for (primary, secondary) in [(&short, &long), (&long, &short)] {
+                let v = json!({"rateLimitsByLimitId":{"codex":{"primary":primary,"secondary":secondary}}});
+                let usage = codex_quota(&v).unwrap();
+                assert_eq!(
+                    (usage.percent, usage.resets_at, usage.window_days),
+                    (7.0, Some(123), days)
+                );
+                let five = usage.short_window.unwrap();
+                assert_eq!((five.percent, five.resets_at), (99.0, Some(456)));
+            }
+        }
     }
+
     #[test]
     fn accepts_legacy_primary_week() {
+        let usage = codex_quota(
+            &json!({"rateLimits":{"primary":{"usedPercent":0,"windowDurationMins":10080}}}),
+        )
+        .unwrap();
         assert_eq!(
-            codex_quota(
-                &json!({"rateLimits":{"primary":{"usedPercent":0,"windowDurationMins":10080}}})
-            )
-            .unwrap(),
+            (usage.percent, usage.resets_at, usage.window_days),
             (0.0, None, 7)
         );
+        assert!(usage.short_window.is_none());
     }
+
     #[test]
     fn prefers_weekly_but_accepts_thirty_days() {
         let mut v = json!({"rateLimits":{"primary":{"usedPercent":25,"windowDurationMins":43200}}});
-        assert_eq!(codex_quota(&v).unwrap(), (25.0, None, 30));
+        assert_eq!(codex_quota(&v).unwrap().window_days, 30);
         v["rateLimits"]["secondary"] = json!({"usedPercent":5,"windowDurationMins":10080});
-        assert_eq!(codex_quota(&v).unwrap(), (5.0, None, 7));
+        let usage = codex_quota(&v).unwrap();
+        assert_eq!((usage.percent, usage.window_days), (5.0, 7));
+        assert!(usage.short_window.is_none());
     }
+    #[test]
+    fn distinguishes_unknown_empty_and_partial_reset_credits() {
+        assert!(reset_credits(&Value::Null).is_none());
+        let empty = reset_credits(&json!({"availableCount":0,"credits":[]})).unwrap();
+        assert_eq!(empty.available_count, 0);
+        let count = reset_credits(&json!({"availableCount":2,"credits":null})).unwrap();
+        assert_eq!(count.available_count, 2);
+        assert!(count.credits.is_empty());
+        let quota = codex_quota(&json!({
+            "rateLimits":{"primary":{"usedPercent":10,"windowDurationMins":10080,"resetsAt":123}},
+            "rateLimitResetCredits":{"availableCount":3,"credits":[
+                {"status":"redeemed","resetType":"codexRateLimits","expiresAt":456},
+                {"id":"private","status":"available","resetType":"codexRateLimits","title":"Full reset","expiresAt":999},
+                {"status":"available","resetType":"unknown","expiresAt":null}
+            ]}
+        })).unwrap();
+        let credits = serde_json::to_value(quota).unwrap()["resetCredits"].clone();
+        assert_eq!(
+            credits,
+            json!({"availableCount":3,"credits":[
+                {"resetType":"codexRateLimits","title":"Full reset","expiresAt":999},
+                {"resetType":"unknown","title":null,"expiresAt":null}
+            ]})
+        );
+    }
+
     #[test]
     fn rejects_missing_quota() {
         assert!(codex_quota(&json!({})).is_err());
@@ -233,10 +314,14 @@ mod live_tests {
             .block_on(Codex.read(Source::Windows))
             .expect("Codex usage");
         println!(
-            "days={}, used={}%, daily buckets={:?}",
+            "Reset credits: {}",
+            serde_json::to_string(&result.reset_credits).unwrap()
+        );
+        println!(
+            "days={}, long reset={:?}, five-hour reset={:?}",
             result.window_days,
-            result.percent,
-            result.daily.as_ref().map(Vec::len)
+            result.resets_at,
+            result.short_window.and_then(|w| w.resets_at)
         );
     }
 }

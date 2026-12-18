@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::{io::Write, process::Command, time::Duration};
 use tokio::sync::Mutex;
 
-const API: &str = "https://api.github.com/repos/ratsbomb/quota-ring/releases/latest";
+const API: &str = "https://api.github.com/repos/xinu-labs/quota-ring/releases/latest";
 const ASSET: &str = "Quota-Ring_x64-setup.exe";
 const MAX_SIZE: u64 = 64 * 1024 * 1024;
 type Result<T> = std::result::Result<T, String>;
@@ -117,7 +117,7 @@ fn verify(offer: &Offer, size: u64, hash: Sha256) -> Result<()> {
 
 async fn download(offer: &Offer) -> Result<tempfile::TempPath> {
     let url = format!(
-        "https://github.com/ratsbomb/quota-ring/releases/download/{}/{ASSET}",
+        "https://github.com/xinu-labs/quota-ring/releases/download/{}/{ASSET}",
         offer.tag
     );
     let mut response = client()?
